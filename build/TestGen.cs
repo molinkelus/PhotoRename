@@ -385,6 +385,23 @@ class TestGen
             Lat = 52.2297, Lon = 21.0122, GpsDateStamp = "2026:10:25", GpsTime = new double[] { 1, 29, 0 },
             Expect = "20261025_022900 (+01:00, juz czas zimowy)" });
 
+        // Para z GODZINY WYSTEPUJACEJ DWA RAZY. Przy cofnieciu zegara 02:30 jest
+        // najpierw przy +02:00, a godzine pozniej znow przy +01:00. Oba zdjecia
+        // maja identyczny czas lokalny, wiec rozstrzygniecie kolizji musi isc po
+        // UTC - inaczej sufiks _1 trafia losowo i kolejnosc sie odwraca.
+        specs.Add(new Spec { Name = "21-dwuznaczna-godzina-pierwsza", DateTimeOriginal = "2026:10:25 02:30:00", OffsetTimeOriginal = "+02:00",
+            Lat = 52.2297, Lon = 21.0122, GpsDateStamp = "2026:10:25", GpsTime = new double[] { 0, 30, 0 },
+            Expect = "UTC 00:30, lokalnie 02:30 +02:00 - musi dostac nazwe BEZ sufiksu" });
+        specs.Add(new Spec { Name = "22-dwuznaczna-godzina-druga", DateTimeOriginal = "2026:10:25 02:30:00", OffsetTimeOriginal = "+01:00",
+            Lat = 52.2297, Lon = 21.0122, GpsDateStamp = "2026:10:25", GpsTime = new double[] { 1, 30, 0 },
+            Expect = "UTC 01:30, lokalnie 02:30 +01:00 - musi dostac sufiks _1" });
+
+        // Strefa niepelnogodzinna do sprawdzenia znacznika %z (Katmandu +05:45).
+        // PowerShell przy [int](20700/3600) zaokragla do 6 i dawalo +0645.
+        specs.Add(new Spec { Name = "23-polgodzinna-strefa-indie", DateTimeOriginal = "2026:07:15 14:32:05", OffsetTimeOriginal = "+02:00",
+            Lat = 28.6139, Lon = 77.2090, GpsDateStamp = "2026:07:15", GpsTime = new double[] { 12, 32, 5 },
+            Expect = "Asia/Kolkata +05:30 -> %z musi dac +0530" });
+
         foreach (var s in specs)
         {
             WriteJpeg(Path.Combine(dir, "IMG_" + s.Name + ".jpg"), s);

@@ -14,6 +14,29 @@ Sprawdzenie wersji: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna.
 
 ---
 
+## 1.1.1 — 2026-09-08
+
+Dwie poprawki znalezione przy weryfikacji obsługi czasu letniego. Obie dotyczyły warstwy PowerShella — silnik przeliczania czasu w `PhotoTime.cs` był poprawny.
+
+### Naprawione
+
+- **Znacznik `%z` wypisywał błędną godzinę dla stref niepełnogodzinnych.** PowerShell przy rzutowaniu `[int]` **zaokrągla**, nie obcina, więc `[int](20700 / 3600)` dawało `6` zamiast `5` i Katmandu `+05:45` trafiało do nazwy jako `+0645`. Dotyczyło każdej strefy o niepełnej godzinie: Indie `+05:30`, Nepal `+05:45`, Iran `+03:30`, Nowa Fundlandia `-03:30`, Lord Howe `+10:30`, Chatham `+12:45`. Poprawka: `[Math]::Floor`.
+
+  Nie dotyczyło domyślnego formatu (nie ma w nim `%z`), kolumny „UTC" w raporcie (liczonej w C# dzieleniem całkowitym) ani samego przeliczania czasu.
+
+- **Przy cofnięciu zegara kolejność sufiksów kolizyjnych mogła się odwrócić.** Godzina 02:00–02:59 występuje wtedy dwa razy i oba wystąpienia mają identyczny czas lokalny. Rozstrzygnięcie kolizji szło po czasie lokalnym, a dalej po nazwie pliku — czyli losowo. Późniejsze zdjęcie mogło dostać czystą nazwę, a wcześniejsze sufiks `_1`. Poprawka: sortowanie po momencie w UTC z dokładnością do milisekundy.
+
+  Dotyczyło tylko formatów bez `%u`; w domyślnym człon UTC i tak wymusza prawidłową kolejność.
+
+### Dodane do zestawu testowego
+
+- para zdjęć z godziny występującej dwa razy (`IMG_21`, `IMG_22`) — przypadek, który wykrył drugi błąd
+- zdjęcie ze strefy niepełnogodzinnej `Asia/Kolkata +05:30` (`IMG_23`) do sprawdzania `%z`
+
+### Zweryfikowane
+
+19 sprawdzeń obsługi czasu letniego względem reguł znanych z góry, wszystkie zgodne: moment przejścia co do sekundy w obie strony (UE), półkula południowa (Sydney), 30-minutowy czas letni (Lord Howe), strefa która zniosła DST (Iran, przed i po 2022), strefy bez DST i niepełnogodzinne.
+
 ## 1.1.0 — 2026-09-08
 
 ### Dodane

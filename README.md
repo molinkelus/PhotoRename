@@ -1,4 +1,4 @@
-# PhotoRename 1.1.0
+# PhotoRename 1.1.1
 
 Zmiana nazw zdjęć na datę i godzinę wykonania **w strefie czasowej miejsca, w którym zdjęcie powstało** — strefa jest wyznaczana ze współrzędnych GPS zapisanych w pliku.
 

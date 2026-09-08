@@ -214,8 +214,12 @@ function Format-Offset([int]$seconds, [string]$style) {
     $sign = '+'
     if ($seconds -lt 0) { $sign = '-' }
     $a = [Math]::Abs($seconds)
-    $h = [int]($a / 3600)
-    $m = [int](($a % 3600) / 60)
+    # Floor, nie [int]. PowerShell przy rzutowaniu [int] ZAOKRAGLA, wiec
+    # [int](20700 / 3600) dawalo 6 zamiast 5 i strefa +05:45 wypisywala sie
+    # jako +0645. Dotyczy kazdej strefy o niepelnej godzinie: Indie +05:30,
+    # Nepal +05:45, Iran +03:30, Nowa Fundlandia -03:30, Chatham +12:45.
+    $h = [int][Math]::Floor($a / 3600)
+    $m = [int][Math]::Floor(($a % 3600) / 60)
     if ($style -eq 'compact') { return '{0}{1:00}{2:00}' -f $sign, $h, $m }
     return '{0}{1:00}:{2:00}' -f $sign, $h, $m
 }
@@ -657,11 +661,12 @@ foreach ($key in $groupKeys) {
     }
 
     # Klucz porzadkowy to zawsze moment w UTC, a nie czas lokalny - tylko UTC
-    # jest wspolna osia dla zdjec z roznych stref.
+    # jest wspolna osia dla zdjec z roznych stref. Milisekundy sa w kluczu,
+    # zeby seria zdjec z jednej sekundy tez ustawila sie w kolejnosci.
     if ($null -ne $resolved.UtcSeconds) {
-        $sortKey = [long]$resolved.UtcSeconds
+        $sortKey = [long]$resolved.UtcSeconds * 1000 + $resolved.Local.Millisecond
     } else {
-        $sortKey = [long]($resolved.Local - [datetime]'1970-01-01').TotalSeconds
+        $sortKey = [long](($resolved.Local - [datetime]'1970-01-01').TotalSeconds) * 1000 + $resolved.Local.Millisecond
     }
 
     $plan.Add([pscustomobject]@{
@@ -730,7 +735,11 @@ function Add-GroupActions($group, [string]$base, $claimedSet, $actionList) {
 
 # Najpierw grupy, ktore juz maja poprawna nazwe - inaczej mogloby im ja zabrac
 # inne zdjecie z tej samej sekundy.
-$sorted = @($plan | Sort-Object @{ Expression = { $_.Resolved.Local } }, @{ Expression = { $_.Source.Name } })
+# Sortujemy po momencie w UTC, nie po czasie lokalnym. Przy cofnieciu zegara
+# godzina 02:00-02:59 wystepuje dwa razy i ma ten sam czas lokalny - sortowanie
+# po nim przydzielaloby sufiks _1 pozniejszemu albo wczesniejszemu zdjeciu
+# zaleznie od nazwy pliku, czyli losowo.
+$sorted = @($plan | Sort-Object @{ Expression = { $_.SortKey } }, @{ Expression = { $_.Source.Name } })
 $pending = New-Object System.Collections.Generic.List[object]
 
 foreach ($g in $sorted) {
