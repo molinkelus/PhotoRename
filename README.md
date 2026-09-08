@@ -1,4 +1,4 @@
-# PhotoRename 1.0.0
+# PhotoRename 1.1.0
 
 Zmiana nazw zdjęć na datę i godzinę wykonania **w strefie czasowej miejsca, w którym zdjęcie powstało** — strefa jest wyznaczana ze współrzędnych GPS zapisanych w pliku.
 
@@ -19,6 +19,12 @@ PhotoRename-GUI.cmd
 Folder ze zdjęciami można też **przeciągnąć na ten plik** albo na otwarte okno.
 
 W oknie: wybór folderu, checkboxy podfoldery/filmy, lista gotowych formatów (plus pole na własny), prefiks, sufiks i strefa odniesienia z podpowiadaniem. Środek zajmuje sortowalna tabela podglądu — stan, stara nazwa, nowa nazwa, strefa, offset, źródło czasu i uwagi. Na dole pasek postępu, trzy przyciski (**Podgląd**, **Zmień nazwy** z potwierdzeniem, **Cofnij z logu**) i przełącznik widoku.
+
+**Tabela wypełnia się sama, gdy wskażesz folder** — przyciskiem, przeciągnięciem na okno albo przeciągnięciem folderu na `PhotoRename-GUI.cmd`. Klikanie „Podgląd" jest potrzebne tylko po zmianie ustawień.
+
+Na czas skanowania przycisk „Podgląd" zmienia się w **„Przerwij"**. Skoro skanowanie startuje samo, musi być jak je zatrzymać — upuszczenie folderu z 50 tysiącami zdjęć nie powinno wiązać rąk na kilka minut.
+
+Przerwać można **tylko podgląd**, bo on jedynie czyta pliki. Zmiany nazw i cofania nie da się przerwać celowo: log do cofnięcia zapisuje się po zakończeniu, więc przerwanie w połowie zostawiłoby przemianowane pliki bez ścieżki powrotu.
 
 ### Kolumna „Stan"
 

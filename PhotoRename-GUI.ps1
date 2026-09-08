@@ -241,13 +241,67 @@ $grid.BringToFront()
 # ================================================================= funkcje
 
 function Set-Busy([bool]$busy, [string]$status) {
-    $btnPreview.Enabled = -not $busy
     $btnUndo.Enabled = -not $busy
     $btnBrowse.Enabled = -not $busy
     if ($busy) { $btnCommit.Enabled = $false }
+
+    if ($busy) {
+        # Podglad tylko czyta pliki, wiec przerwanie go jest bezpieczne i przycisk
+        # zamienia sie w "Przerwij". Zmiany nazw i cofania NIE dajemy przerywac:
+        # log do cofniecia zapisuje sie po zakonczeniu petli, wiec przerwanie w
+        # polowie zostawiloby przemianowane pliki bez sciezki powrotu.
+        if ($script:jobKind -eq 'Preview') {
+            $btnPreview.Text = 'Przerwij'
+            $btnPreview.Enabled = $true
+        } else {
+            # Wyszarzony napis "Przerwij" sugerowalby, ze przerwanie bylo mozliwe.
+            $btnPreview.Text = 'Podglad'
+            $btnPreview.Enabled = $false
+        }
+    } else {
+        $btnPreview.Text = 'Podglad'
+        $btnPreview.Enabled = $true
+    }
+
     $progress.Style = if ($busy) { 'Marquee' } else { 'Continuous' }
     if (-not $busy) { $progress.Value = 0 }
     if ($status) { $lblStatus.Text = $status }
+}
+
+function Stop-Engine {
+    if ($null -eq $script:job) { return }
+    $timer.Stop()
+    $script:jobHandle = $null          # timer sprawdza to zanim siegnie po job
+    try { $script:job.Stop() } catch { }
+    try { $script:job.Dispose() } catch { }
+    $script:job = $null
+    Set-Busy $false 'Przerwane. Kliknij Podglad, zeby zaczac od nowa.'
+}
+
+# Uruchamia podglad. $silent = wywolane automatycznie (po wybraniu folderu),
+# wiec bez okienek z bledami - komunikat idzie w pasek stanu.
+function Start-Preview([bool]$silent) {
+    if ($null -ne $script:job) {
+        $lblStatus.Text = 'Trwa jeszcze poprzednia operacja.'
+        return
+    }
+    $path = $txtPath.Text
+    if (-not $path) {
+        if (-not $silent) {
+            [void][System.Windows.Forms.MessageBox]::Show('Najpierw wskaz folder ze zdjeciami.', 'Brak folderu', 'OK', 'Information')
+        }
+        return
+    }
+    if (-not (Test-Path -LiteralPath $path)) {
+        if ($silent) { $lblStatus.Text = "Nie ma takiej sciezki: $path" }
+        else { [void][System.Windows.Forms.MessageBox]::Show("Nie ma takiej sciezki:`r`n$path", 'Brak folderu', 'OK', 'Warning') }
+        return
+    }
+    $grid.DataSource = $null
+    $script:lastResult = $null
+    $script:jobKind = 'Preview'
+    Set-Busy $true 'Czytam EXIF...'
+    Start-Engine 'Preview' (Get-EngineParameters $false)
 }
 
 function Get-SelectedFormat {
@@ -459,7 +513,10 @@ $btnBrowse.Add_Click({
         $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
         $dlg.Description = 'Wskaz folder ze zdjeciami'
         if ($txtPath.Text -and (Test-Path -LiteralPath $txtPath.Text)) { $dlg.SelectedPath = $txtPath.Text }
-        if ($dlg.ShowDialog() -eq 'OK') { $txtPath.Text = $dlg.SelectedPath }
+        if ($dlg.ShowDialog() -eq 'OK') {
+            $txtPath.Text = $dlg.SelectedPath
+            Start-Preview $true          # wskazanie folderu to juz prosba o podglad
+        }
     })
 
 $dragEnter = {
@@ -473,6 +530,7 @@ $dragDrop = {
         $first = $items[0]
         if (Test-Path -LiteralPath $first -PathType Container) { $txtPath.Text = $first }
         else { $txtPath.Text = Split-Path -Parent $first }
+        Start-Preview $true
     }
 }
 $form.Add_DragEnter($dragEnter)
@@ -481,17 +539,7 @@ $txtPath.Add_DragEnter($dragEnter)
 $txtPath.Add_DragDrop($dragDrop)
 
 $btnPreview.Add_Click({
-        if (-not $txtPath.Text) {
-            [void][System.Windows.Forms.MessageBox]::Show('Najpierw wskaz folder ze zdjeciami.', 'Brak folderu', 'OK', 'Information')
-            return
-        }
-        if (-not (Test-Path -LiteralPath $txtPath.Text)) {
-            [void][System.Windows.Forms.MessageBox]::Show("Nie ma takiej sciezki:`r`n$($txtPath.Text)", 'Brak folderu', 'OK', 'Warning')
-            return
-        }
-        $grid.DataSource = $null
-        Set-Busy $true 'Czytam EXIF...'
-        Start-Engine 'Preview' (Get-EngineParameters $false)
+        if ($null -ne $script:job) { Stop-Engine } else { Start-Preview $false }
     })
 
 $btnCommit.Add_Click({
@@ -501,6 +549,7 @@ $btnCommit.Add_Click({
             "Zmienic nazwy $n plikow?`r`n`r`nZapisze sie log, ktorym mozna to cofnac.",
             'Potwierdzenie', 'YesNo', 'Question')
         if ($answer -ne 'Yes') { return }
+        $script:jobKind = 'Commit'      # Set-Busy to czyta, zeby nie dac przerwac
         Set-Busy $true 'Zmieniam nazwy...'
         Start-Engine 'Commit' (Get-EngineParameters $true)
     })
@@ -522,6 +571,7 @@ $btnUndo.Add_Click({
             $dlg.InitialDirectory = $logDirs[0]
         }
         if ($dlg.ShowDialog() -ne 'OK') { return }
+        $script:jobKind = 'Undo'        # jak wyzej - cofania nie przerywamy
         Set-Busy $true 'Cofam zmiane nazw...'
         Start-Engine 'Undo' @{ Undo = $dlg.FileName }
     })
@@ -581,6 +631,12 @@ try {
 } catch {
     $lblStatus.Text = 'Nie udalo sie wczytac listy stref: ' + $_.Exception.Message
 }
+
+# Folder podany przy uruchomieniu (np. przeciagniety na PhotoRename-GUI.cmd)
+# skanujemy sami - dopiero po pokazaniu okna, zeby pasek postepu byl widoczny.
+$form.Add_Shown({
+        if ($txtPath.Text) { Start-Preview $true }
+    })
 
 [void]$form.ShowDialog()
 $form.Dispose()

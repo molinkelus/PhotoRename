@@ -14,6 +14,18 @@ Sprawdzenie wersji: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna.
 
 ---
 
+## 1.1.0 — 2026-09-08
+
+### Dodane
+
+- **Tabela wypełnia się od razu po wskazaniu folderu.** Wcześniej trzeba było jeszcze kliknąć „Podgląd", a okno pokazywało w tym czasie pustą albo poprzednią zawartość. Działa dla wszystkich trzech dróg wskazania folderu: przyciskiem, przeciągnięciem na okno i parametrem startowym (przeciągnięcie folderu na `PhotoRename-GUI.cmd`).
+- **Przerwanie trwającego podglądu.** Przycisk „Podgląd" zmienia się w „Przerwij" na czas skanowania. Skoro skanowanie startuje teraz samo, musi być jak je zatrzymać — inaczej upuszczenie folderu z 50 tysiącami zdjęć wiązałoby ręce na kilka minut.
+
+### Uwagi projektowe
+
+- Przerwać można **tylko podgląd**, bo on jedynie czyta pliki. Zmiana nazw i cofanie nie dają się przerwać celowo: log do cofnięcia zapisuje się po zakończeniu pętli, więc przerwanie w połowie zostawiłoby przemianowane pliki bez ścieżki powrotu. W trakcie tych operacji przycisk jest wyszarzony i wraca do napisu „Podgląd".
+- Automatyczne uruchomienie nie pokazuje okienek z błędami — nieistniejąca ścieżka trafia w pasek stanu. Modalne okno przy czynności, o którą użytkownik nie prosił wprost, byłoby nachalne.
+
 ## 1.0.0 — 2026-09-07
 
 Pierwsza wydana wersja. Narzędzie działa w praktyce: przetestowane na 380 zdjęciach z wycieczki Grecja–Albania oraz na 21 wygenerowanych plikach pokrywających przypadki brzegowe.
