@@ -14,6 +14,14 @@ Sprawdzenie wersji: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna.
 
 ---
 
+## 1.1.2 — 2026-09-08
+
+### Naprawione
+
+- **Pasek postępu zjadał 62% czasu działania.** `Write-Progress` był wywoływany w każdej iteracji, a jedno wywołanie odrysowuje pasek w konsoli i kosztuje ok. 4,5 ms. Przy 915 zdjęciach dawało to **4,2 s z 6,8 s** — więcej niż samo czytanie EXIF-u, które zajmuje ok. 0,55 s. Teraz pasek odświeża się najwyżej 40 razy na przebieg.
+
+  Zmierzone na 915 zdjęciach: **6771 ms → 2446 ms**, czyli 2,8×. Wynik identyczny (915 do zmiany, 0 pominiętych). Okno dostaje 42 rekordy postępu zamiast 916 i pasek nadal idzie płynnie.
+
 ## 1.1.1 — 2026-09-08
 
 Dwie poprawki znalezione przy weryfikacji obsługi czasu letniego. Obie dotyczyły warstwy PowerShella — silnik przeliczania czasu w `PhotoTime.cs` był poprawny.
