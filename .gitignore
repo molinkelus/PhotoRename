@@ -1,0 +1,13 @@
+# Logi zmiany nazw - dane uzytkownika z bezwzglednymi sciezkami z jego dysku.
+# Nie naleza do kodu i w repozytorium byly by tylko szumem.
+logs/
+
+# Kompiluje sie sam z PhotoTime.cs przy pierwszym uruchomieniu.
+PhotoTime.dll
+
+# Pliki tymczasowe kompilacji narzedzi z build/
+build/*.exe
+build/*.pdb
+
+# Paczki wydania trzymamy poza repozytorium (obok folderu projektu).
+*.zip
