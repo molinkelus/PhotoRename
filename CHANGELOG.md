@@ -14,6 +14,22 @@ Sprawdzenie wersji: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna.
 
 ---
 
+## 1.1.3 — 2026-09-08
+
+### Przyspieszone
+
+Trzy zmiany w warstwie PowerShella, wybrane na podstawie profilowania. Zmierzone naprzemiennym A/B na 915 zdjęciach: **mediana 2222 ms → 1562 ms**, czyli 29,7%.
+
+- **Jedno wylistowanie katalogu zamiast `Test-Path` na każdą kandydującą nazwę.** 185 ms → 11 ms na 915 plikach. Kolizje rozstrzygamy przed jakąkolwiek zmianą nazw, więc zbiór nie ma jak się zdezaktualizować.
+- **`New-Object` zamienione na `::new()`** wszędzie. 109 ms → 7 ms na 915 alokacjach, czyli 15×.
+- **`Join-Path` i `Split-Path` zamienione na statyczne `[System.IO.Path]`** w ścieżkach wywoływanych na plik. Każdy cmdlet to pełne wywołanie potoku; metoda statyczna jest ok. 6× tańsza.
+
+Razem od 1.1.1: **6771 ms → 1562 ms**, czyli 4,3×.
+
+### Rozważone i odrzucone
+
+- **Pamięć wyników wyszukiwania strefy po zaokrąglonych współrzędnych.** Zmierzyłem: 903 zdjęcia z GPS-em mieszczą się w 207 komórkach po 0,001° (redukcja 4,4×) albo 64 komórkach po 0,01° (14×). Ale krawędź granicy strefy może przebiegać wnętrzem komórki, więc cache dodałby do ~111 m (albo ~1,1 km) niepewności przy granicach — czyli podwoiłby błąd, który już wynika z przycięcia granic do siatki. Za oszczędność ok. 150 ms (4% czasu) to zły interes w narzędziu, którego atutem jest poprawność. Cache na dosłownych współrzędnych daje redukcję tylko 1,3× (695 unikalnych na 903), więc nie ma sensu.
+
 ## 1.1.2 — 2026-09-08
 
 ### Naprawione
