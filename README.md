@@ -6,6 +6,8 @@ Działa na Windows, bez żadnych instalacji. Skopiuj folder i uruchom.
 
 Wersja: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna. Historia zmian i zasady numeracji: [CHANGELOG.md](CHANGELOG.md).
 
+Kod na licencji [MIT](LICENSE). Plik `tzdata.bin` to zbiór danych pochodny od zewnętrznych źródeł na innych licencjach — szczegóły w [NOTICE.md](NOTICE.md).
+
 ---
 
 ## Okno (GUI)
@@ -392,6 +394,8 @@ Około **8 ms na plik** (2000 plików ≈ 16 s). Dominuje koszt otwarcia pliku i
 | `PhotoTime.dll` | skompilowana wersja powyższego, tworzona automatycznie przy pierwszym uruchomieniu |
 | `tzdata.bin` | granice stref czasowych + reguły czasu letniego (2,8 MB) |
 | `VERSION` | numer wersji — jedyne miejsce, w którym się go podnosi |
+| `LICENSE` | licencja MIT — obejmuje kod |
+| `NOTICE.md` | pochodzenie i licencje danych w `tzdata.bin` |
 | `CHANGELOG.md` | historia zmian i zasady numeracji |
 | `logs` | logi do cofania, jeden plik na wykonaną zmianę nazw |
 | `build/Update-TzData.ps1` | przebudowa `tzdata.bin` ze świeżych źródeł |
