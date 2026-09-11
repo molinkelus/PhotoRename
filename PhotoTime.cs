@@ -681,10 +681,11 @@ namespace PhotoTime
             var udta = Find(kids, "udta");
             if (udta != null)
             {
-                foreach (var box in Boxes(fs, udta.Value.Start, udta.Value.End))
+                var udtaKids = Boxes(fs, udta.Value.Start, udta.Value.End);
+                foreach (var box in udtaKids)
                 {
                     // "\xA9xyz" holds an ISO 6709 location string
-                    if (box.Type.Length == 4 && box.Type[1] == 'x' && box.Type[2] == 'y' && box.Type[3] == 'z')
+                    if (IsQtBox(box.Type, 'x', 'y', 'z'))
                     {
                         int need = (int)Math.Min(box.End - box.Start, 128);
                         if (need < 6) continue;
@@ -692,9 +693,136 @@ namespace PhotoTime
                         string s = Encoding.ASCII.GetString(b, 4, need - 4);   // skip size+language
                         ParseIso6709(s, t);
                     }
+                    // "\xA9mod" i "\xA9mak" to klasyczne pudelka QuickTime z nazwa
+                    // urzadzenia i producenta.
+                    else if (IsQtBox(box.Type, 'm', 'o', 'd')) { if (t.Model == null) t.Model = ReadQtText(fs, box); }
+                    else if (IsQtBox(box.Type, 'm', 'a', 'k')) { if (t.Make == null) t.Make = ReadQtText(fs, box); }
+                    // Samsung chowa model w "smta/mdln" - stoi tam oznaczenie handlowe
+                    // (np. SM-A546B), czyli dokladnie to, co w EXIF-ie zdjec z tego telefonu.
+                    // Lezacy obok "auth" ma nazwe marketingowa ("Galaxy A54 5G"), ale to
+                    // pole autora, wiec w innych plikach moze zawierac cokolwiek.
+                    else if (box.Type == "smta")
+                    {
+                        foreach (var inner in Boxes(fs, box.Start + 4, box.End))
+                        {
+                            if (inner.Type == "mdln" && t.Model == null) t.Model = ReadBoxText(fs, inner);
+                        }
+                    }
+                }
+                var udtaMeta = Find(udtaKids, "meta");
+                if (udtaMeta != null) ReadQuickTimeMeta(fs, udtaMeta.Value, t);
+            }
+
+            // iPhone trzyma te same klucze w "moov/meta", bez posrednictwa "udta".
+            var moovMeta = Find(kids, "meta");
+            if (moovMeta != null) ReadQuickTimeMeta(fs, moovMeta.Value, t);
+            return t;
+        }
+
+        /// <summary>
+        /// Pudelko "meta" w wariancie QuickTime: nazwy kluczy leza w "keys", wartosci
+        /// w "ilst", a wiaze je numer porzadkowy wpisany w miejsce typu pudelka.
+        /// Tak Android zapisuje "com.android.model", a iOS "com.apple.quicktime.model".
+        /// </summary>
+        static void ReadQuickTimeMeta(FileStream fs, Box meta, RawTags t)
+        {
+            long start = meta.Start;
+            // Wariant ISO ma na poczatku 4 bajty version+flags, wariant QuickTime nie ma.
+            // Poznajemy to po tym, na ktorej pozycji stoi typ pierwszego pudelka wewnatrz.
+            var probe = Slice(fs, start, (int)Math.Min(meta.End - start, 16));
+            if (probe.Length >= 12 && !LooksLikeBoxType(probe, 4) && LooksLikeBoxType(probe, 8)) start += 4;
+
+            var kids = Boxes(fs, start, meta.End);
+            var keysBox = Find(kids, "keys");
+            var ilst = Find(kids, "ilst");
+            if (keysBox == null || ilst == null) return;
+
+            var keys = new List<string>();
+            {
+                int need = (int)Math.Min(keysBox.Value.End - keysBox.Value.Start, 64 * 1024);
+                if (need < 8) return;
+                var b = Slice(fs, keysBox.Value.Start, need);
+                int count = (int)BE(b, 4, 4);                    // po 4 bajtach version+flags
+                int p = 8;
+                for (int i = 0; i < count && p + 8 <= need; i++)
+                {
+                    int size = (int)BE(b, p, 4);
+                    if (size < 8 || p + size > need) break;
+                    keys.Add(Encoding.UTF8.GetString(b, p + 8, size - 8));   // za 4-bajtowa przestrzenia nazw
+                    p += size;
                 }
             }
-            return t;
+            if (keys.Count == 0) return;
+
+            foreach (var item in Boxes(fs, ilst.Value.Start, ilst.Value.End))
+            {
+                // Typ pudelka to numer klucza zapisany binarnie, wiec czytamy go z pliku,
+                // a nie z Box.Type, gdzie po dekodowaniu ASCII zostalyby smieci.
+                if (item.Start < 4) continue;
+                int index = (int)BE(Slice(fs, item.Start - 4, 4), 0, 4);
+                if (index < 1 || index > keys.Count) continue;
+                string key = keys[index - 1];
+                bool isModel = key.EndsWith(".model", StringComparison.OrdinalIgnoreCase);
+                bool isMake = key.EndsWith(".manufacturer", StringComparison.OrdinalIgnoreCase)
+                           || key.EndsWith(".make", StringComparison.OrdinalIgnoreCase);
+                if (!isModel && !isMake) continue;
+
+                foreach (var d in Boxes(fs, item.Start, item.End))
+                {
+                    if (d.Type != "data") continue;
+                    int need = (int)Math.Min(d.End - d.Start, 256);
+                    if (need <= 8) continue;
+                    var b = Slice(fs, d.Start, need);
+                    if (BE(b, 0, 4) != 1) continue;             // 1 = tekst UTF-8
+                    string val = CleanText(Encoding.UTF8.GetString(b, 8, need - 8));
+                    if (val == null) continue;
+                    if (isModel && t.Model == null) t.Model = val;
+                    if (isMake && t.Make == null) t.Make = val;
+                    break;
+                }
+            }
+        }
+
+        // Pudelka QuickTime zaczynaja sie bajtem 0xA9, ktory po dekodowaniu ASCII
+        // nie jest juz rozpoznawalny - porownujemy wiec tylko trzy ostatnie znaki.
+        static bool IsQtBox(string type, char a, char b, char c)
+        {
+            return type.Length == 4 && type[1] == a && type[2] == b && type[3] == c;
+        }
+
+        static bool LooksLikeBoxType(byte[] b, int off)
+        {
+            if (off + 4 > b.Length) return false;
+            for (int i = off; i < off + 4; i++)
+                if (b[i] < 0x20 || b[i] > 0x7E) return false;
+            return true;
+        }
+
+        static string CleanText(string s)
+        {
+            if (s == null) return null;
+            int zero = s.IndexOf('\0');
+            if (zero >= 0) s = s.Substring(0, zero);
+            s = s.Trim();
+            return s.Length == 0 ? null : s;
+        }
+
+        // Tekst w pudelku QuickTime poprzedzaja 2 bajty dlugosci i 2 bajty kodu jezyka.
+        static string ReadQtText(FileStream fs, Box box)
+        {
+            int need = (int)Math.Min(box.End - box.Start, 256);
+            if (need < 5) return null;
+            var b = Slice(fs, box.Start, need);
+            int len = (int)BE(b, 0, 2);
+            if (len <= 0 || len > need - 4) len = need - 4;
+            return CleanText(Encoding.UTF8.GetString(b, 4, len));
+        }
+
+        static string ReadBoxText(FileStream fs, Box box)
+        {
+            int need = (int)Math.Min(box.End - box.Start, 256);
+            if (need <= 0) return null;
+            return CleanText(Encoding.UTF8.GetString(Slice(fs, box.Start, need), 0, need));
         }
 
         static void ParseIso6709(string s, RawTags t)

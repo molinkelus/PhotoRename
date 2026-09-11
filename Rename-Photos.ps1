@@ -33,7 +33,8 @@
 
     Sam format .NET opisuje czas lokalny. Dodatkowe znaczniki:
       %u  czas UTC z milisekundami i litera Z, np. 20260819_040725644Z
-      %m  model aparatu z EXIF-u, spacje na podkreslnik, np. Pixel_10_Pro
+      %m  model urzadzenia - z EXIF-u, a w filmach z atomow kontenera;
+          spacje na podkreslnik, np. Pixel_10_Pro
       %z  przesuniecie strefy, np. +0300
       %Z  nazwa strefy, np. Europe-Athens
 
@@ -383,7 +384,7 @@ function Show-Inspection($resolved, $file, [string]$fmt, [string]$pre, [string]$
     Write-Host ''
     Write-Host $file.FullName -ForegroundColor Cyan
     Write-Host ("  format         : {0}" -f $resolved.Kind)
-    Write-Host ("  aparat         : {0} {1}" -f $resolved.Make, $resolved.Model)
+    Write-Host ("  aparat         : {0}" -f (("{0} {1}" -f $resolved.Make, $resolved.Model).Trim()))
     Write-Host ("  wspolrzedne    : {0}, {1}" -f (Format-Coord $resolved.Lat), (Format-Coord $resolved.Lon))
 
     $zoneText = '(nie ustalono)'

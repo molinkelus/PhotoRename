@@ -14,6 +14,22 @@ Sprawdzenie wersji: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna.
 
 ---
 
+## 1.2.0 — 2026-09-11
+
+### Dodane
+
+- **Nazwa urządzenia w nazwach filmów.** Dotąd znacznik `%m` w plikach mp4 był pusty i znikał razem z separatorem, bo mp4 nie ma EXIF-u. Model leży tam w atomach kontenera i narzędzie czyta go teraz z czterech miejsc: `moov/udta/©mod` (standard QuickTime), `moov/udta/smta/mdln` (Samsung), oraz list `keys`/`ilst` w `moov/udta/meta` i `moov/meta` — stamtąd biorą się klucze `com.android.model` (Android, w tym Pixel) i `com.apple.quicktime.model` (iOS). Brane są wszystkie klucze kończące się na `.model`, a producent z `.make`/`.manufacturer`, więc działa to też dla marek, których nie miałem do przetestowania.
+
+  Sprawdzone na dwóch prawdziwych filmach: Pixel 10 Pro → `Pixel_10_Pro`, Galaxy A54 5G → `SM-A546B`. Oba człony są **identyczne jak w nazwach zdjęć z tych telefonów**, o co w tym chodziło.
+
+  Pole `auth` w plikach Samsunga zawiera ładniejsze `Galaxy A54 5G`, ale jest to pole autora i w innych plikach może zawierać cokolwiek — dlatego nie jest używane.
+
+> **Uwaga przy aktualizacji.** Filmy przemianowane starszą wersją dostaną teraz nowe nazwy z dodanym członem modelu, więc ponowne uruchomienie na takim folderze pokaże je jako do zmiany. Zdjęć to nie dotyczy. Stare nazwy odtworzysz przez `-Undo` z pliku dziennika sprzed aktualizacji.
+
+### Poprawione
+
+- W wydruku `-Inspect` linia „aparat" nie zaczyna się już spacją, gdy plik podaje model bez producenta.
+
 ## 1.1.3 — 2026-09-08
 
 ### Przyspieszone

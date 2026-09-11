@@ -170,7 +170,7 @@ To jest domyślny format, więc nie trzeba nic podawać:
 └──── UTC + ms ────┘ └─ czas lokalny ─┘ └── model ──┘
 ```
 
-Pierwszy człon to UTC z milisekundami — jedna globalna oś czasu, bez skoków na granicach stref i bez cofania przy zmianie czasu. Sortowanie po nazwie jest **tożsame** z porządkiem chronologicznym, zawsze. Drugi człon niesie czas lokalny miejsca wykonania, trzeci — model aparatu z EXIF-u.
+Pierwszy człon to UTC z milisekundami — jedna globalna oś czasu, bez skoków na granicach stref i bez cofania przy zmianie czasu. Sortowanie po nazwie jest **tożsame** z porządkiem chronologicznym, zawsze. Drugi człon niesie czas lokalny miejsca wykonania, trzeci — model urządzenia.
 
 Offsetu w nazwie nie ma, bo byłby redundantny: skoro widzisz UTC i czas lokalny, offset jest ich różnicą. Gdybyś jednak chciał go wprost, dodaj `%z`: `-Format '%u-yyyyMMdd_HHmmss(%z)'` → `...070725(+0300)`. Nawiasy warto zachować — bez nich ujemny offset (`-0200`) zlewa się z myślnikiem separatora.
 
@@ -242,16 +242,16 @@ Szerokość numeru to liczba cyfr potrzebna dla zbioru, minimum 4.
 
 ## Obsługiwane pliki
 
-| Format | Skąd czas | Skąd współrzędne |
-|---|---|---|
-| JPG / JPEG | EXIF | EXIF GPS |
-| HEIC / HEIF | EXIF w kontenerze ISO-BMFF | EXIF GPS |
-| DNG / TIF / TIFF | EXIF | EXIF GPS |
-| MP4 / MOV / 3GP (`-IncludeVideo`) | atom `mvhd` (czas UTC) | atom `©xyz` (ISO 6709) |
+| Format | Skąd czas | Skąd współrzędne | Skąd model |
+|---|---|---|---|
+| JPG / JPEG | EXIF | EXIF GPS | tag `Model` |
+| HEIC / HEIF | EXIF w kontenerze ISO-BMFF | EXIF GPS | tag `Model` |
+| DNG / TIF / TIFF | EXIF | EXIF GPS | tag `Model` |
+| MP4 / MOV / 3GP (`-IncludeVideo`) | atom `mvhd` (czas UTC) | atom `©xyz` (ISO 6709) | atomy `meta`, `©mod`, `smta/mdln` |
 
 Pixel 10 Pro domyślnie zapisuje JPEG z tagiem `OffsetTimeOriginal` i pełnym GPS-em, czyli najlepszy możliwy przypadek. Zdjęcia ruchome (motion photos) są w tym telefonie jednym plikiem JPEG, więc nie ma osobnych plików `.MP4` do dowiązania.
 
-Filmy są domyślnie **pominięte** — dodaj `-IncludeVideo`. Film bez współrzędnych GPS zostaje pominięty, bo `mvhd` podaje czas UTC i bez lokalizacji nie wiadomo, jaki czas lokalny zastosować.
+Filmy są domyślnie **pominięte** — dodaj `-IncludeVideo`. Film bez współrzędnych GPS zostaje pominięty, bo `mvhd` podaje czas UTC i bez lokalizacji nie wiadomo, jaki czas lokalny zastosować. Nazwa urządzenia jest czytana z atomów kontenera — szczegóły w sekcji [Model aparatu w nazwie](#model-aparatu-w-nazwie).
 
 ---
 
@@ -314,7 +314,20 @@ Ostatni człon domyślnej nazwy to znacznik `%m` — tag `Model` z EXIF-u, ze sp
 | `Canon EOS 5D Mark IV` | `Canon_EOS_5D_Mark_IV` |
 | `ILCE-7M3` | `ILCE-7M3` |
 
-Znaki zabronione w nazwach plików są usuwane. Gdy w pliku nie ma tagu `Model` — tak jest w filmach mp4 — znacznik znika **razem z poprzedzającym separatorem**, więc nazwa nie kończy się wiszącym myślnikiem: `20260715_123205000Z-20260715_213205.mp4`.
+Znaki zabronione w nazwach plików są usuwane. Gdy w pliku nie ma nazwy urządzenia, znacznik znika **razem z poprzedzającym separatorem**, więc nazwa nie kończy się wiszącym myślnikiem: `20260715_123205000Z-20260715_213205.mp4`.
+
+**W filmach model nie leży w EXIF-ie**, bo mp4 go nie ma. Narzędzie przegląda więc cztery miejsca w kontenerze, w tej kolejności:
+
+| Źródło | Kto tak zapisuje | Przykład |
+|---|---|---|
+| `moov/udta/©mod` | standard QuickTime | `iPhone 15 Pro` |
+| `moov/udta/smta/mdln` | Samsung | `SM-A546B` |
+| `moov/udta/meta` → klucz `com.android.model` | Android, w tym Pixel | `Pixel 10 Pro` |
+| `moov/meta` → klucz `com.apple.quicktime.model` | iOS | `iPhone 15 Pro` |
+
+Dwa ostatnie to lista `keys` z nazwami kluczy i lista `ilst` z wartościami, powiązane numerem porządkowym. Brane są klucze kończące się na `.model` (oraz `.make`/`.manufacturer` dla producenta), więc działa to też dla producentów, których nie widziałem na oczy.
+
+Dzięki temu film i zdjęcie z tego samego telefonu dostają **ten sam człon nazwy** — Pixel `Pixel_10_Pro`, Samsung `SM-A546B`. Pole `auth` w plikach Samsunga zawiera co prawda ładniejsze `Galaxy A54 5G`, ale jest to pole autora, które w innych plikach może zawierać cokolwiek, więc nie jest używane.
 
 Bez modelu w nazwie: `-Format '%u-yyyyMMdd_HHmmss'`.
 
@@ -343,7 +356,7 @@ Przy kolizji licznik trafia na sam koniec, po sufiksie — choć przy domyślnym
 | Znacznik | Znaczenie | Przykład |
 |---|---|---|
 | `%u` | czas UTC z milisekundami i literą `Z` | `20260819_040725644Z` |
-| `%m` | model aparatu z EXIF-u | `Pixel_10_Pro` |
+| `%m` | model urządzenia (EXIF, a w filmach atomy kontenera) | `Pixel_10_Pro` |
 | `%z` | przesunięcie strefy | `+0900` |
 | `%Z` | nazwa strefy IANA (`/` zamienione na `-`) | `Asia-Tokyo` |
 
