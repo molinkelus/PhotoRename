@@ -84,6 +84,19 @@
 .PARAMETER Commit
     Wykonaj zmiane nazw. Bez tego jest tylko podglad.
 
+.PARAMETER Only
+    Zmien nazwy tylko wskazanym plikom, mimo ze przetwarzany jest caly zbior
+    z -Path. Podaje sie pelne sciezki plikow po STAREJ nazwie.
+
+    Zawezenie dziala dopiero po ustaleniu nazw dla calego zbioru, wiec plik
+    dostaje dokladnie te nazwe, ktora pokazal podglad. Gdyby zamiast tego zwezic
+    -Path, kolizje rozstrzygnelyby sie inaczej i nazwa mogla by sie roznic.
+
+    Pliki o wspolnej nazwie bazowej (IMG_1.jpg + IMG_1.dng) musza dostac te sama
+    nowa nazwe, wiec wskazanie jednego z nich bierze cala grupe.
+
+    Tego uzywa okno, gdy zaznaczysz w tabeli tylko czesc plikow.
+
 .PARAMETER Inspect
     Wypisz wszystko, co udalo sie odczytac z kazdego pliku, i zakoncz.
 
@@ -162,6 +175,9 @@ param(
 
     [Parameter(ParameterSetName = 'Rename')]
     [switch]$Commit,
+
+    [Parameter(ParameterSetName = 'Rename')]
+    [string[]]$Only,
 
     [Parameter(ParameterSetName = 'Rename')]
     [switch]$Inspect,
@@ -677,6 +693,7 @@ foreach ($key in $groupKeys) {
 
     $plan.Add([pscustomobject]@{
             Base     = $base
+            Group    = $key
             Files    = $carry
             Resolved = $resolved
             Source   = $usedFile
@@ -746,6 +763,9 @@ function Add-GroupActions($group, [string]$base, $claimedSet, $actionList) {
                 Old      = $f.FullName
                 New      = $target
                 Same     = ($f.FullName -eq $target)
+                # Pliki z jednej grupy musza dostac te sama nazwe. Okno wiaze po tym
+                # polu zaznaczenia w tabeli, a -Only dobiera po nim reszte grupy.
+                Group    = $group.Group
                 Zone     = $group.Resolved.Zone
                 Location = $group.Resolved.LocationZone
                 Offset   = $group.Resolved.OffsetText
@@ -807,6 +827,32 @@ foreach ($g in $pending) {
 
 $toDo = @($actions | Where-Object { -not $_.Same })
 $already = @($actions | Where-Object { $_.Same })
+
+# -Only zaweza zmiane nazw do wskazanych plikow, ale dopiero TU - po ustaleniu
+# nazw dla calego zbioru. Dzieki temu plik dostaje dokladnie te nazwe, ktora
+# pokazal podglad. Gdyby zamiast tego zwezic wejscie (-Path), kolizje
+# rozstrzygnelyby sie w mniejszym zbiorze i nazwa mogla by wyjsc inna.
+if ($Only) {
+    $wanted = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($o in $Only) {
+        $p = Normalize-InputPath $o
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        try { [void]$wanted.Add([System.IO.Path]::GetFullPath($p)) } catch { Write-Warning "Zla sciezka w -Only: $o" }
+    }
+    # Pliki o wspolnej nazwie bazowej (IMG_1.jpg + IMG_1.dng) musza dostac te
+    # sama nowa nazwe, wiec wskazanie jednego z nich bierze cala grupe.
+    $wantedGroups = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($a in $toDo) {
+        if ($wanted.Contains($a.Old)) { [void]$wantedGroups.Add($a.Group) }
+    }
+    $before = $toDo.Count
+    $toDo = @($toDo | Where-Object { $wanted.Contains($_.Old) -or $wantedGroups.Contains($_.Group) })
+    if ($toDo.Count -eq 0) {
+        Write-Warning 'Zaden z plikow podanych w -Only nie wymaga zmiany nazwy.'
+    } else {
+        Write-Host ("Zawezenie -Only: {0} z {1} plikow do zmiany." -f $toDo.Count, $before) -ForegroundColor Cyan
+    }
+}
 
 # Obiekt zbiorczy dla wolajacego (GUI albo inny skrypt). Budujemy go zawsze,
 # zwracamy tylko przy -PassThru.

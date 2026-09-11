@@ -14,7 +14,10 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Path
+    # Folder albo lista plikow. Kilka pozycji bierze sie z przeciagniecia
+    # zaznaczonych plikow na PhotoRename-GUI.cmd.
+    [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
+    [string[]]$Path
 )
 
 Set-StrictMode -Version 2.0
@@ -42,6 +45,16 @@ $script:jobHandle = $null
 $script:jobKind = ''           # 'Preview' | 'Commit' | 'Undo'
 $script:lastResult = $null
 $script:zoneNames = @()
+
+# Sciezki, ktore ida do -Path: jeden folder albo lista konkretnych plikow
+# (po przeciagnieciu ich na okno). Pole tekstowe pokazuje wtedy tylko
+# podsumowanie, bo nie zmiesci listy.
+$script:inputPaths = @()
+$script:settingPath = $false   # pole tekstowe zmieniane programowo, nie przez uzytkownika
+
+# Pliki zaznaczone w tabeli do zmiany nazwy, po starej sciezce.
+$script:chosen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$script:syncingChecks = $false # blokada rekurencji, gdy sami ustawiamy pola wyboru
 
 $presets = @(
     [pscustomobject]@{ Label = 'UTC + czas lokalny + model  (domyslny)'; Format = '%u-yyyyMMdd_HHmmss-%m' }
@@ -92,7 +105,6 @@ $txtPath.Location = New-Object System.Drawing.Point(75, 12)
 $txtPath.Size = New-Object System.Drawing.Size(720, 24)
 $txtPath.Anchor = 'Top, Left, Right'
 $txtPath.AllowDrop = $true
-if ($Path) { $txtPath.Text = $Path }
 $top.Controls.Add($txtPath)
 
 $btnBrowse = New-Object System.Windows.Forms.Button
@@ -163,9 +175,9 @@ $txtSuffix.Size = New-Object System.Drawing.Size(150, 24)
 $top.Controls.Add($txtSuffix)
 
 $lblHint = New-Object System.Windows.Forms.Label
-$lblHint.Text = 'Folder mozna przeciagnac na okno. Dwuklik na wierszu otwiera zdjecie. Podglad nic nie zmienia na dysku.'
+$lblHint.Text = 'Przeciagnij na okno folder albo pojedyncze pliki. Dwuklik otwiera plik. Podglad nic nie zmienia.'
 $lblHint.Location = New-Object System.Drawing.Point(460, 79)
-$lblHint.Size = New-Object System.Drawing.Size(540, 20)
+$lblHint.Size = New-Object System.Drawing.Size(560, 20)
 $lblHint.ForeColor = [System.Drawing.Color]::DimGray
 $top.Controls.Add($lblHint)
 
@@ -208,11 +220,18 @@ $btnUndo.Location = New-Object System.Drawing.Point(280, 56)
 $btnUndo.Size = New-Object System.Drawing.Size(130, 30)
 $bottom.Controls.Add($btnUndo)
 
+$btnSelectAll = New-Object System.Windows.Forms.Button
+$btnSelectAll.Text = 'Zaznacz wszystkie'
+$btnSelectAll.Location = New-Object System.Drawing.Point(420, 56)
+$btnSelectAll.Size = New-Object System.Drawing.Size(150, 30)
+$btnSelectAll.Enabled = $false
+$bottom.Controls.Add($btnSelectAll)
+
 # Filtr widoku, nie parametr skanowania - dlatego jest przy tabeli, a nie
 # w panelu gornym. Przelaczenie nie uruchamia skanu od nowa.
 $chkOnlyChanged = New-Object System.Windows.Forms.CheckBox
 $chkOnlyChanged.Text = 'Pokaz tylko pliki do zmiany'
-$chkOnlyChanged.Location = New-Object System.Drawing.Point(430, 62)
+$chkOnlyChanged.Location = New-Object System.Drawing.Point(590, 62)
 $chkOnlyChanged.Size = New-Object System.Drawing.Size(220, 22)
 $bottom.Controls.Add($chkOnlyChanged)
 
@@ -227,7 +246,9 @@ $bottom.Controls.Add($btnClose)
 
 $grid = New-Object System.Windows.Forms.DataGridView
 $grid.Dock = 'Fill'
-$grid.ReadOnly = $true
+# Edytowalna jest wylacznie kolumna z polem wyboru - pozostale kolumny i
+# wiersze bez zmiany nazwy dostaja ReadOnly przy kazdym wypelnieniu tabeli.
+$grid.ReadOnly = $false
 $grid.AllowUserToAddRows = $false
 $grid.AllowUserToDeleteRows = $false
 $grid.SelectionMode = 'FullRowSelect'
@@ -240,10 +261,103 @@ $grid.BringToFront()
 
 # ================================================================= funkcje
 
+# ---- co skanujemy ----------------------------------------------------------
+
+# Ustawia wejscie na podana liste. Jedna pozycja trafia do pola tekstowego
+# doslownie, kilka - jako podsumowanie, bo lista plikow sie tam nie zmiesci.
+function Set-InputPaths([string[]]$paths) {
+    $script:inputPaths = @($paths | Where-Object { $_ })
+    $script:settingPath = $true
+    try {
+        if ($script:inputPaths.Count -eq 1) {
+            $txtPath.Text = $script:inputPaths[0]
+        } elseif ($script:inputPaths.Count -gt 1) {
+            $dirs = @($script:inputPaths | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+            $word = if ($dirs.Count -eq 0) { 'plikow' } else { 'pozycji' }
+            $txtPath.Text = '{0} wskazanych {1} z {2}' -f `
+                $script:inputPaths.Count, $word, ([System.IO.Path]::GetDirectoryName($script:inputPaths[0]))
+        }
+    } finally {
+        $script:settingPath = $false
+    }
+}
+
+function Get-InputPaths {
+    if ($script:inputPaths.Count -gt 0) { return $script:inputPaths }
+    if ($txtPath.Text) { return @($txtPath.Text) }
+    return @()
+}
+
+# ---- zaznaczanie plikow ----------------------------------------------------
+
+function Get-RowOldPath($row) {
+    $folder = [string]$row.Cells['Folder'].Value
+    $name = [string]$row.Cells['Stara nazwa'].Value
+    if (-not $folder -or -not $name) { return $null }
+    return [System.IO.Path]::Combine($folder, $name)
+}
+
+function Set-RowChoice($row, [bool]$value) {
+    $path = Get-RowOldPath $row
+    if (-not $path) { return }
+    if ([bool]$row.Cells['Zmien'].Value -ne $value) { $row.Cells['Zmien'].Value = $value }
+    if ($value) { [void]$script:chosen.Add($path) } else { [void]$script:chosen.Remove($path) }
+}
+
+# Zaznaczenie przenosi sie na cala grupe plikow, bo pliki o wspolnej nazwie
+# bazowej (IMG_1.jpg + IMG_1.dng) musza dostac te sama nowa nazwe - nie da sie
+# zmienic nazwy tylko czesci z nich. Grupe wyznacza silnik i podaje ja w wyniku,
+# wiec okno niczego tu nie zgaduje.
+function Set-RowsChoice($rows, [bool]$value) {
+    if ($script:syncingChecks) { return }     # to my sami ustawiamy pola wyboru
+    $script:syncingChecks = $true
+    try {
+        $groups = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($r in $rows) {
+            if ($r.Cells['Zmien'].ReadOnly) { continue }
+            Set-RowChoice $r $value
+            $g = [string]$r.Cells['Grupa'].Value
+            if ($g) { [void]$groups.Add($g) }
+        }
+        if ($groups.Count -gt 0) {
+            foreach ($r in $grid.Rows) {
+                if ($r.Cells['Zmien'].ReadOnly) { continue }
+                if ($groups.Contains([string]$r.Cells['Grupa'].Value)) { Set-RowChoice $r $value }
+            }
+        }
+    } finally {
+        $script:syncingChecks = $false
+    }
+    Update-ChoiceState
+}
+
+function Set-AllChoices([bool]$value) {
+    Set-RowsChoice $grid.Rows $value
+}
+
+function Get-SelectableCount {
+    if ($null -eq $script:lastResult) { return 0 }
+    if ($script:lastResult.Phase -ne 'Preview') { return 0 }
+    return $script:lastResult.Actions.Count
+}
+
+# Stan obu przyciskow zalezy tylko od liczby zaznaczonych plikow, wiec liczymy
+# go w jednym miejscu i wolamy po kazdej zmianie zaznaczenia.
+function Update-ChoiceState {
+    $total = Get-SelectableCount
+    $n = $script:chosen.Count
+    $btnSelectAll.Enabled = ($total -gt 0) -and ($null -eq $script:job)
+    if ($total -gt 0 -and $n -ge $total) { $btnSelectAll.Text = 'Odznacz wszystkie' }
+    else { $btnSelectAll.Text = 'Zaznacz wszystkie' }
+
+    $btnCommit.Enabled = ($n -gt 0) -and ($total -gt 0) -and ($null -eq $script:job)
+    if ($n -gt 0) { $btnCommit.Text = "Zmien nazwy ($n)" } else { $btnCommit.Text = 'Zmien nazwy' }
+}
+
 function Set-Busy([bool]$busy, [string]$status) {
     $btnUndo.Enabled = -not $busy
     $btnBrowse.Enabled = -not $busy
-    if ($busy) { $btnCommit.Enabled = $false }
+    if ($busy) { $btnCommit.Enabled = $false; $btnSelectAll.Enabled = $false }
 
     if ($busy) {
         # Podglad tylko czyta pliki, wiec przerwanie go jest bezpieczne i przycisk
@@ -285,20 +399,25 @@ function Start-Preview([bool]$silent) {
         $lblStatus.Text = 'Trwa jeszcze poprzednia operacja.'
         return
     }
-    $path = $txtPath.Text
-    if (-not $path) {
+    $paths = @(Get-InputPaths)
+    if ($paths.Count -eq 0) {
         if (-not $silent) {
             [void][System.Windows.Forms.MessageBox]::Show('Najpierw wskaz folder ze zdjeciami.', 'Brak folderu', 'OK', 'Information')
         }
         return
     }
-    if (-not (Test-Path -LiteralPath $path)) {
+    $missing = @($paths | Where-Object { -not (Test-Path -LiteralPath $_) })
+    if ($missing.Count -gt 0) {
+        $path = $missing[0]
         if ($silent) { $lblStatus.Text = "Nie ma takiej sciezki: $path" }
         else { [void][System.Windows.Forms.MessageBox]::Show("Nie ma takiej sciezki:`r`n$path", 'Brak folderu', 'OK', 'Warning') }
         return
     }
     $grid.DataSource = $null
     $script:lastResult = $null
+    # Zaznaczenie dotyczy konkretnej listy plikow, wiec nowy skan zaczyna od zera.
+    $script:chosen.Clear()
+    Update-ChoiceState
     $script:jobKind = 'Preview'
     Set-Busy $true 'Czytam EXIF...'
     Start-Engine 'Preview' (Get-EngineParameters $false)
@@ -310,7 +429,7 @@ function Get-SelectedFormat {
 
 function Get-EngineParameters([bool]$commit) {
     $p = @{
-        Path     = $txtPath.Text
+        Path     = @(Get-InputPaths)
         Format   = Get-SelectedFormat
         PassThru = $true
     }
@@ -320,7 +439,15 @@ function Get-EngineParameters([bool]$commit) {
     if ($txtSuffix.Text) { $p['Suffix'] = $txtSuffix.Text }
     $z = $cmbZone.Text
     if ($z -and $z -ne '(czas lokalny miejsca)') { $p['ReferenceZone'] = $z }
-    if ($commit) { $p['Commit'] = $true }
+    if ($commit) {
+        $p['Commit'] = $true
+        # Skanujemy caly zbior, a zawezamy dopiero zmiane nazw - dzieki temu plik
+        # dostaje dokladnie te nazwe, ktora pokazal podglad. Przy zawezeniu -Path
+        # kolizje rozstrzygnelyby sie w mniejszym zbiorze i nazwa mogla by wyjsc inna.
+        $only = New-Object string[] $script:chosen.Count
+        $script:chosen.CopyTo($only)
+        $p['Only'] = $only
+    }
     return $p
 }
 
@@ -349,6 +476,8 @@ function Get-RowFilePath($row) {
 
 function Add-ResultRow($table, [string]$stan, [string]$oldPath, [string]$newName, $a, [string]$note) {
     $row = $table.NewRow()
+    $row['Zmien'] = $script:chosen.Contains($oldPath)
+    $row['Grupa'] = if ($a -and $a.Group) { $a.Group } else { '' }
     $row['Stan'] = $stan
     $row['Stara nazwa'] = Split-Path -Leaf $oldPath
     $row['Nowa nazwa'] = $newName
@@ -363,7 +492,8 @@ function Add-ResultRow($table, [string]$stan, [string]$oldPath, [string]$newName
 
 function Show-Result($result) {
     $table = New-Object System.Data.DataTable
-    foreach ($c in @('Stan', 'Stara nazwa', 'Nowa nazwa', 'Strefa nazwy', 'UTC', 'Miejsce', 'Zrodlo', 'Uwagi', 'Folder')) {
+    [void]$table.Columns.Add('Zmien', [bool])
+    foreach ($c in @('Stan', 'Stara nazwa', 'Nowa nazwa', 'Strefa nazwy', 'UTC', 'Miejsce', 'Zrodlo', 'Uwagi', 'Folder', 'Grupa')) {
         [void]$table.Columns.Add($c, [string])
     }
 
@@ -381,6 +511,8 @@ function Show-Result($result) {
         }
         foreach ($p in $result.Problems) {
             $row = $table.NewRow()
+            $row['Zmien'] = $false
+            $row['Grupa'] = ''
             $row['Stan'] = 'pominiety'
             $row['Stara nazwa'] = $p.Plik
             $row['Nowa nazwa'] = ''
@@ -396,7 +528,10 @@ function Show-Result($result) {
 
     $grid.DataSource = $table
     $grid.Columns['Folder'].Visible = $false
+    $grid.Columns['Grupa'].Visible = $false
     $grid.Columns['Miejsce'].Visible = [bool]$cmbZone.Text -and $cmbZone.Text -ne '(czas lokalny miejsca)'
+    $grid.Columns['Zmien'].FillWeight = 6
+    $grid.Columns['Zmien'].ToolTipText = 'Zaznacz pliki, ktorym zmienic nazwe'
     $grid.Columns['Stan'].FillWeight = 9
     $grid.Columns['Stara nazwa'].FillWeight = 21
     $grid.Columns['Nowa nazwa'].FillWeight = 27
@@ -404,6 +539,12 @@ function Show-Result($result) {
     $grid.Columns['UTC'].FillWeight = 7
     $grid.Columns['Zrodlo'].FillWeight = 14
     $grid.Columns['Uwagi'].FillWeight = 20
+
+    # Zaznaczac mozna tylko to, co faktycznie da sie teraz przemianowac. Po
+    # zatwierdzeniu tabela pokazuje juz wykonane zmiany, wiec pola wyboru gasna
+    # do czasu ponownego podgladu.
+    foreach ($c in $grid.Columns) { $c.ReadOnly = ($c.Name -ne 'Zmien') }
+    $selectable = ($result.Phase -eq 'Preview')
 
     # Kolor jest tylko dodatkiem - stan niesie kolumna tekstowa, wiec dziala tez
     # przy daltonizmie i daje sie sortowac klikniecim naglowka.
@@ -414,7 +555,11 @@ function Show-Result($result) {
             'bez zmian' { $r.DefaultCellStyle.BackColor = $okColor }
             'pominiety' { $r.DefaultCellStyle.BackColor = $skipColor }
         }
+        if (-not ($selectable -and [string]$r.Cells['Stan'].Value -eq 'do zmiany')) {
+            $r.Cells['Zmien'].ReadOnly = $true
+        }
     }
+    Update-ChoiceState
 }
 
 function Complete-Job {
@@ -446,7 +591,9 @@ function Complete-Job {
     if ($script:jobKind -eq 'Undo') {
         $lblStatus.Text = 'Cofniecie zakonczone. Kliknij Podglad, zeby zobaczyc aktualny stan folderu.'
         $grid.DataSource = $null
-        $btnCommit.Enabled = $false
+        $script:lastResult = $null
+        $script:chosen.Clear()
+        Update-ChoiceState
         if ($errText) { [void][System.Windows.Forms.MessageBox]::Show($errText, 'Ostrzezenia przy cofaniu', 'OK', 'Warning') }
         return
     }
@@ -457,6 +604,8 @@ function Complete-Job {
     }
 
     $script:lastResult = $result
+    # Po zmianie nazw zaznaczenie wskazuje juz nieistniejace sciezki.
+    if ($result.Phase -eq 'Commit') { $script:chosen.Clear() }
     Show-Result $result
 
     if ($result.Phase -eq 'Commit') {
@@ -468,7 +617,7 @@ function Complete-Job {
         $lblStatus.Text = $msg -replace "`r`n", '   '
         [void][System.Windows.Forms.MessageBox]::Show($msg, 'Gotowe', 'OK', 'Information')
     } else {
-        $btnCommit.Enabled = ($result.Actions.Count -gt 0)
+        Update-ChoiceState
         $lblStatus.Text = ('Do zmiany: {0}   Nazwa poprawna od razu: {1}   Pominiete: {2}   |   strefa z GPS: {3}, offset z EXIF: {4}, bez korekty: {5}   |   tzdata {6}' -f `
                 $result.Actions.Count, $result.Unchanged.Count, $result.Problems.Count,
             $result.CountGps, $result.CountExif, $result.CountLocal, $result.TzVersion)
@@ -514,9 +663,15 @@ $btnBrowse.Add_Click({
         $dlg.Description = 'Wskaz folder ze zdjeciami'
         if ($txtPath.Text -and (Test-Path -LiteralPath $txtPath.Text)) { $dlg.SelectedPath = $txtPath.Text }
         if ($dlg.ShowDialog() -eq 'OK') {
-            $txtPath.Text = $dlg.SelectedPath
+            Set-InputPaths @($dlg.SelectedPath)
             Start-Preview $true          # wskazanie folderu to juz prosba o podglad
         }
+    })
+
+# Wpisanie sciezki recznie kasuje liste plikow z przeciagniecia - od tej chwili
+# prawda jest to, co widac w polu.
+$txtPath.Add_TextChanged({
+        if (-not $script:settingPath) { $script:inputPaths = @() }
     })
 
 $dragEnter = {
@@ -525,13 +680,13 @@ $dragEnter = {
 }
 $dragDrop = {
     param($sender, $e)
-    $items = $e.Data.GetData([System.Windows.Forms.DataFormats]::FileDrop)
-    if ($items -and $items.Count -gt 0) {
-        $first = $items[0]
-        if (Test-Path -LiteralPath $first -PathType Container) { $txtPath.Text = $first }
-        else { $txtPath.Text = Split-Path -Parent $first }
-        Start-Preview $true
-    }
+    $items = @($e.Data.GetData([System.Windows.Forms.DataFormats]::FileDrop))
+    if ($items.Count -eq 0) { return }
+    # Upuszczone pliki trafiaja na liste dokladnie takie, jakie sa. Wczytywanie
+    # calego folderu, gdy ktos wskazal trzy zdjecia, dawalo tabele na tysiac
+    # wierszy zamiast trzech.
+    Set-InputPaths $items
+    Start-Preview $true
 }
 $form.Add_DragEnter($dragEnter)
 $form.Add_DragDrop($dragDrop)
@@ -542,9 +697,43 @@ $btnPreview.Add_Click({
         if ($null -ne $script:job) { Stop-Engine } else { Start-Preview $false }
     })
 
+$btnSelectAll.Add_Click({
+        $total = Get-SelectableCount
+        Set-AllChoices ($script:chosen.Count -lt $total)
+    })
+
+# DataGridView zatwierdza zmiane pola wyboru dopiero przy wyjsciu z komorki,
+# wiec bez tego pierwsze klikniecie nie dawaloby zdarzenia CellValueChanged.
+$grid.Add_CurrentCellDirtyStateChanged({
+        if ($grid.IsCurrentCellDirty) {
+            $grid.CommitEdit([System.Windows.Forms.DataGridViewDataErrorContexts]::Commit)
+        }
+    })
+
+$grid.Add_CellValueChanged({
+        param($sender, $e)
+        if ($e.RowIndex -lt 0 -or $e.ColumnIndex -lt 0) { return }
+        if ($grid.Columns[$e.ColumnIndex].Name -ne 'Zmien') { return }
+        $row = $grid.Rows[$e.RowIndex]
+        Set-RowsChoice @($row) ([bool]$row.Cells['Zmien'].Value)
+    })
+
+# Spacja na wielu zaznaczonych wierszach przelacza je wszystkie naraz -
+# przy wybieraniu kilkudziesieciu plikow klikanie po jednym jest meczace.
+# Pojedynczy wiersz obsluguje sam DataGridView.
+$grid.Add_KeyDown({
+        param($sender, $e)
+        if ($e.KeyCode -ne [System.Windows.Forms.Keys]::Space) { return }
+        if ($grid.SelectedRows.Count -lt 2 -or $null -eq $grid.CurrentRow) { return }
+        $value = -not [bool]$grid.CurrentRow.Cells['Zmien'].Value
+        Set-RowsChoice $grid.SelectedRows $value
+        $e.Handled = $true
+    })
+
 $btnCommit.Add_Click({
         if ($null -eq $script:lastResult) { return }
-        $n = $script:lastResult.Actions.Count
+        $n = $script:chosen.Count
+        if ($n -eq 0) { return }
         $answer = [System.Windows.Forms.MessageBox]::Show(
             "Zmienic nazwy $n plikow?`r`n`r`nZapisze sie log, ktorym mozna to cofnac.",
             'Potwierdzenie', 'YesNo', 'Question')
@@ -632,8 +821,10 @@ try {
     $lblStatus.Text = 'Nie udalo sie wczytac listy stref: ' + $_.Exception.Message
 }
 
-# Folder podany przy uruchomieniu (np. przeciagniety na PhotoRename-GUI.cmd)
-# skanujemy sami - dopiero po pokazaniu okna, zeby pasek postepu byl widoczny.
+# Folder albo pliki podane przy uruchomieniu (np. przeciagniete na
+# PhotoRename-GUI.cmd) skanujemy sami - dopiero po pokazaniu okna, zeby pasek
+# postepu byl widoczny.
+if ($Path) { Set-InputPaths $Path }
 $form.Add_Shown({
         if ($txtPath.Text) { Start-Preview $true }
     })

@@ -14,6 +14,20 @@ Sprawdzenie wersji: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna.
 
 ---
 
+## 1.3.0 — 2026-09-11
+
+### Dodane
+
+- **Wybór plików do zmiany nazwy.** Pierwsza kolumna tabeli to pole wyboru, a przycisk **Zaznacz wszystkie** obsługuje cały zbiór jednym kliknięciem (i zamienia się wtedy w **Odznacz wszystkie**). Po wczytaniu folderu nie jest zaznaczone nic: zmiana nazw dotyka dysku, więc wymaga wskazania, czego ma dotyczyć. Przycisk **Zmień nazwy** pokazuje w nawiasie liczbę zaznaczonych i jest nieaktywny, dopóki nic nie wybrano. Zaznaczenie większej liczby plików: wiersze myszką (Shift, Ctrl) i spacja.
+
+  Zaznaczenie **nie zmienia wyliczonych nazw**. Silnik dostał parametr `-Only`, który zawęża zmianę nazw dopiero po ustaleniu nazw dla całego zbioru. Gdyby zamiast tego zawęzić wejście (`-Path`), kolizje rozstrzygnęłyby się w mniejszym zbiorze: plik, który w podglądzie dostał `_1`, bo ktoś inny zajął czystą nazwę, po zaznaczeniu w pojedynkę dostałby nazwę bez `_1`. Sprawdzone na zestawie testowym — zaznaczenie samego `IMG_12-kolizja-b.jpg` daje nazwę z `_1`, dokładnie tę z podglądu.
+
+  Pliki o wspólnej nazwie bazowej zaznaczają się razem: kliknięcie `IMG_1.jpg` bierze też `IMG_1.dng`, bo obie nazwy muszą pozostać takie same. Grupę wyznacza silnik i podaje ją w wyniku (nowe pole `Group`), więc okno niczego tu nie zgaduje. To samo dobieranie działa w `-Only`, niezależnie od tego, kto go wywołuje.
+
+- **Przeciągnięcie plików wczytuje tylko te pliki.** Dotąd upuszczenie pojedynczego zdjęcia otwierało cały jego folder. Teraz na listę trafia dokładnie to, co wskazano — zaznaczenie trzech zdjęć nie ma powodu otwierać tabeli na tysiąc wierszy. Pole „Folder" pokazuje wtedy podsumowanie, a ręczne wpisanie ścieżki wraca do zwykłego trybu.
+
+  Działa tak samo po przeciągnięciu zaznaczenia na `PhotoRename-GUI.cmd`. Ścieżki idą tam pozycyjnie, bez `-Path`: przy nazwanym parametrze PowerShell związałby tylko pierwszą z nich, a resztę odrzucił jako nadmiarową.
+
 ## 1.2.0 — 2026-09-11
 
 ### Dodane

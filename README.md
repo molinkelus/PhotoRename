@@ -1,4 +1,4 @@
-# PhotoRename 1.1.3
+# PhotoRename 1.3.0
 
 Zmiana nazw zdjęć na datę i godzinę wykonania **w strefie czasowej miejsca, w którym zdjęcie powstało** — strefa jest wyznaczana ze współrzędnych GPS zapisanych w pliku.
 
@@ -18,11 +18,27 @@ Jeśli nie chcesz pisać w konsoli, kliknij dwukrotnie:
 PhotoRename-GUI.cmd
 ```
 
-Folder ze zdjęciami można też **przeciągnąć na ten plik** albo na otwarte okno.
+Na ten plik — albo na otwarte okno — można też **przeciągnąć folder ze zdjęciami lub zaznaczone pliki**.
 
-W oknie: wybór folderu, checkboxy podfoldery/filmy, lista gotowych formatów (plus pole na własny), prefiks, sufiks i strefa odniesienia z podpowiadaniem. Środek zajmuje sortowalna tabela podglądu — stan, stara nazwa, nowa nazwa, strefa, offset, źródło czasu i uwagi. Na dole pasek postępu, trzy przyciski (**Podgląd**, **Zmień nazwy** z potwierdzeniem, **Cofnij z logu**) i przełącznik widoku.
+W oknie: wybór folderu, checkboxy podfoldery/filmy, lista gotowych formatów (plus pole na własny), prefiks, sufiks i strefa odniesienia z podpowiadaniem. Środek zajmuje sortowalna tabela podglądu — pole wyboru, stan, stara nazwa, nowa nazwa, strefa, offset, źródło czasu i uwagi. Na dole pasek postępu, przyciski (**Podgląd**, **Zmień nazwy** z potwierdzeniem, **Cofnij z logu**, **Zaznacz wszystkie**) i przełącznik widoku.
 
-**Tabela wypełnia się sama, gdy wskażesz folder** — przyciskiem, przeciągnięciem na okno albo przeciągnięciem folderu na `PhotoRename-GUI.cmd`. Klikanie „Podgląd" jest potrzebne tylko po zmianie ustawień.
+**Tabela wypełnia się sama, gdy wskażesz folder** — przyciskiem, przeciągnięciem na okno albo przeciągnięciem na `PhotoRename-GUI.cmd`. Klikanie „Podgląd" jest potrzebne tylko po zmianie ustawień.
+
+### Co trafia na listę
+
+Przeciągnięcie **folderu** wczytuje jego zawartość. Przeciągnięcie **plików** wczytuje dokładnie te pliki i nic więcej — zaznaczenie trzech zdjęć nie ma powodu otwierać tabeli na tysiąc wierszy. Pole „Folder" pokazuje wtedy podsumowanie w rodzaju `3 wskazanych plikow z D:\Wakacje`; wpisanie czegokolwiek w to pole ręcznie kasuje listę i wraca do zwykłej ścieżki.
+
+Działa to tak samo po przeciągnięciu zaznaczenia na `PhotoRename-GUI.cmd`.
+
+### Zaznaczanie plików do zmiany
+
+Pierwsza kolumna tabeli to **pole wyboru**. Po wczytaniu folderu nie jest zaznaczone nic — zmiana nazw to operacja na dysku, więc wymaga wskazania, czego ma dotyczyć. Przycisk **Zaznacz wszystkie** zaznacza wszystko jednym kliknięciem i zamienia się wtedy w **Odznacz wszystkie**. Przy wybieraniu większej liczby plików zaznacz wiersze myszką (Shift, Ctrl) i naciśnij **spację** — przełączy je wszystkie naraz.
+
+Przycisk **Zmień nazwy** pokazuje w nawiasie liczbę zaznaczonych plików i jest nieaktywny, dopóki nic nie jest zaznaczone. Zaznaczać da się wyłącznie wiersze `do zmiany`; po wykonaniu zmiany pola wyboru gasną do czasu ponownego podglądu.
+
+**Pliki o wspólnej nazwie bazowej zaznaczają się razem.** Kliknięcie `IMG_1.jpg` zaznacza też `IMG_1.dng`, bo obie te nazwy muszą pozostać takie same — inaczej para przestałaby być parą. Grupy wyznacza silnik i podaje je w wyniku, więc okno niczego tu nie zgaduje.
+
+Zaznaczenie **nie zmienia wyliczonych nazw**. Skanowany jest cały wskazany zbiór, a zawężenie działa dopiero przy samej zmianie nazw (parametr `-Only`). Gdyby zamiast tego zawęzić wejście, kolizje rozstrzygnęłyby się w mniejszym zbiorze: plik, który w podglądzie dostał `_1`, bo ktoś inny zajął czystą nazwę, po zaznaczeniu w pojedynkę dostałby nazwę bez `_1` — czyli inną niż pokazana.
 
 Na czas skanowania przycisk „Podgląd" zmienia się w **„Przerwij"**. Skoro skanowanie startuje samo, musi być jak je zatrzymać — upuszczenie folderu z 50 tysiącami zdjęć nie powinno wiązać rąk na kilka minut.
 
@@ -44,7 +60,7 @@ Stan jest zwykłą kolumną tekstową, więc daje się sortować kliknięciem na
 
 Przełącznik **Pokaż tylko pliki do zmiany** ogranicza widok do tego, co faktycznie zostanie zmienione. Przełączenie nie uruchamia skanowania od nowa — przerysowuje tabelę z zapamiętanego wyniku.
 
-Przycisk **Zmień nazwy** działa wyłącznie na pozycjach `do zmiany`, niezależnie od tego, co jest widoczne w tabeli.
+Przełącznik ukrywa tylko wiersze, których i tak nie da się zaznaczyć, więc nie gubi zaznaczenia.
 
 ### Podejrzenie zdjęcia
 
@@ -456,6 +472,7 @@ Na otwartym morzu strefa dostaje nazwę zastępczą. Punkt 40°N 30°W (Atlantyk
 | `-Path <ścieżki>` | pliki lub foldery; domyślnie bieżący katalog |
 | `-Recurse` | wejdź w podfoldery |
 | `-Commit` | wykonaj zmianę nazw (bez tego tylko podgląd) |
+| `-Only <ścieżki>` | zmień nazwy tylko tym plikom, mimo że przetwarzany jest cały zbiór z `-Path`; używa tego zaznaczanie w oknie |
 | `-Inspect` | wypisz wszystko, co udało się odczytać z każdego pliku, i zakończ |
 | `-Format <wzór>` | format nazwy; domyślnie `%u-yyyyMMdd_HHmmss-%m` |
 | `-Prefix <tekst>` | tekst przed datą, dosłownie, np. `'PXL_'` |
