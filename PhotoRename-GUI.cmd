@@ -1,17 +1,17 @@
 @echo off
 rem ---------------------------------------------------------------------------
-rem  Otwiera okno PhotoRename. Nie zmienia polityki wykonywania skryptow
-rem  w systemie. Tryb -STA jest wymagany przez WinForms.
+rem  Opens the PhotoRename window. Does not change the system's script
+rem  execution policy. WinForms requires -STA mode.
 rem
-rem  Na ten plik mozna przeciagnac folder ze zdjeciami albo zaznaczone pliki -
-rem  okno otworzy sie z nimi wczytanymi. Pliki trafiaja na liste dokladnie
-rem  takie, jakie zostaly wskazane, bez reszty folderu.
+rem  You can drop a folder of photos, or a selection of files, onto this file -
+rem  the window opens with them loaded. Files land on the list exactly as they
+rem  were given, without the rest of the folder.
 rem ---------------------------------------------------------------------------
 
 if "%~1"=="" (
     start "" powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0PhotoRename-GUI.ps1"
 ) else (
-    rem Sciezki ida pozycyjnie, bez -Path: przy nazwanym parametrze PowerShell
-    rem zwiazalby tylko pierwsza z nich, a reszte odrzucil jako nadmiarowa.
+    rem Paths go positionally, without -Path: with a named parameter PowerShell
+    rem would bind only the first one and reject the rest as surplus.
     start "" powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0PhotoRename-GUI.ps1" %*
 )

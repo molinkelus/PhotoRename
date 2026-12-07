@@ -1,37 +1,55 @@
 <#
 .SYNOPSIS
-    Okno do Rename-Photos.ps1.
+    A window for Rename-Photos.ps1.
 
 .DESCRIPTION
-    Cala logika - czytanie EXIF-u, strefy czasowe, planowanie nazw, zmiana nazw,
-    cofanie - siedzi w Rename-Photos.ps1. To okno tylko zbiera parametry,
-    uruchamia ten skrypt z -PassThru w osobnym runspace (zeby sie nie zawieszalo)
-    i pokazuje zwrocone obiekty. Zadna decyzja o nazwie nie jest tu podejmowana,
-    wiec nie ma dwoch kopii logiki, ktore moglyby sie rozjechac.
+    All the logic - reading EXIF, time zones, planning names, renaming, undoing -
+    lives in Rename-Photos.ps1. This window only collects the parameters, runs
+    that script with -PassThru in a separate runspace (so it does not freeze) and
+    shows the objects it returns. No decision about a name is made here, so there
+    are no two copies of the logic that could drift apart.
 
-    Wymaga trybu STA. Uruchamiaj przez PhotoRename-GUI.cmd albo:
+    Requires STA mode. Start it through PhotoRename-GUI.cmd, or:
         powershell.exe -STA -ExecutionPolicy Bypass -File .\PhotoRename-GUI.ps1
+
+.PARAMETER Path
+    A folder or a list of files. Several items come from dropping selected files
+    onto PhotoRename-GUI.cmd.
+
+.PARAMETER Language
+    Interface language: auto (follows Windows), en or pl.
 #>
 [CmdletBinding()]
 param(
-    # Folder albo lista plikow. Kilka pozycji bierze sie z przeciagniecia
-    # zaznaczonych plikow na PhotoRename-GUI.cmd.
     [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
-    [string[]]$Path
+    [string[]]$Path,
+
+    [ValidateSet('auto', 'en', 'pl')]
+    [string]$Language = 'auto'
 )
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+# Teksty siedza w tym samym pliku, co teksty silnika - jeden zestaw na caly
+# program, zeby okno i konsola nie mowily dwoma roznymi glosami.
+$stringsPath = Join-Path $scriptDir 'Strings.ps1'
+if (-not (Test-Path -LiteralPath $stringsPath)) {
+    throw "Missing Strings.ps1 next to this file ($scriptDir)."
+}
+. $stringsPath
+$script:uiLang = Set-PhotoRenameLanguage $Language
+
 $engine = Join-Path $scriptDir 'Rename-Photos.ps1'
 if (-not (Test-Path -LiteralPath $engine)) {
-    throw "Brak Rename-Photos.ps1 obok tego pliku ($scriptDir)."
+    throw (T 'gui.err.noEngine' $scriptDir)
 }
 
 if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
-    Write-Warning 'PowerShell nie jest w trybie STA - okno moze dzialac niestabilnie.'
-    Write-Warning 'Uruchom przez PhotoRename-GUI.cmd albo dodaj -STA do powershell.exe.'
+    Write-Warning (T 'gui.warn.notSta1')
+    Write-Warning (T 'gui.warn.notSta2')
 }
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -56,26 +74,34 @@ $script:settingPath = $false   # pole tekstowe zmieniane programowo, nie przez u
 $script:chosen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $script:syncingChecks = $false # blokada rekurencji, gdy sami ustawiamy pola wyboru
 
+# Kolumna "Stan" jest zarazem tekstem dla uzytkownika i wartoscia, po ktorej
+# kod rozpoznaje wiersz. Tlumaczenia bierzemy raz, do zmiennych, zeby jezyk
+# nie rozjechal sie miedzy zapisem a porownaniem.
+$script:stChange = T 'gui.state.change'
+$script:stSame = T 'gui.state.same'
+$script:stSkip = T 'gui.state.skip'
+$script:zoneAuto = T 'gui.zoneAuto'
+
 $presets = @(
-    [pscustomobject]@{ Label = 'UTC + czas lokalny + model  (domyslny)'; Format = '%u-yyyyMMdd_HHmmss-%m' }
-    [pscustomobject]@{ Label = 'UTC + czas lokalny'; Format = '%u-yyyyMMdd_HHmmss' }
-    [pscustomobject]@{ Label = 'UTC + czas lokalny + offset + model'; Format = '%u-yyyyMMdd_HHmmss(%z)-%m' }
-    [pscustomobject]@{ Label = 'UTC + czas lokalny + strefa'; Format = '%u-yyyyMMdd_HHmmss-%Z' }
-    [pscustomobject]@{ Label = 'Krotki: czas lokalny + model'; Format = 'yyyyMMdd_HHmmss-%m' }
-    [pscustomobject]@{ Label = 'Krotki: tylko czas lokalny'; Format = 'yyyyMMdd_HHmmss' }
-    [pscustomobject]@{ Label = 'Wlasny...'; Format = $null }
+    [pscustomobject]@{ Label = (T 'gui.preset.default'); Format = '%u-yyyyMMdd_HHmmss-%m' }
+    [pscustomobject]@{ Label = (T 'gui.preset.utc'); Format = '%u-yyyyMMdd_HHmmss' }
+    [pscustomobject]@{ Label = (T 'gui.preset.offset'); Format = '%u-yyyyMMdd_HHmmss(%z)-%m' }
+    [pscustomobject]@{ Label = (T 'gui.preset.zone'); Format = '%u-yyyyMMdd_HHmmss-%Z' }
+    [pscustomobject]@{ Label = (T 'gui.preset.short'); Format = 'yyyyMMdd_HHmmss-%m' }
+    [pscustomobject]@{ Label = (T 'gui.preset.plain'); Format = 'yyyyMMdd_HHmmss' }
+    [pscustomobject]@{ Label = (T 'gui.preset.custom'); Format = $null }
 )
 
 # ==================================================================== okno
 
-$toolVersion = 'nieznana'
+$toolVersion = T 'ver.unknown'
 $versionFile = Join-Path $scriptDir 'VERSION'
 if (Test-Path -LiteralPath $versionFile) {
     $toolVersion = ([string](Get-Content -LiteralPath $versionFile -TotalCount 1)).Trim()
 }
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = ('PhotoRename {0} - zmiana nazw zdjec wedlug czasu lokalnego miejsca' -f $toolVersion)
+$form.Text = T 'gui.title' $toolVersion
 $form.Size = New-Object System.Drawing.Size(1180, 720)
 $form.MinimumSize = New-Object System.Drawing.Size(900, 520)
 $form.StartPosition = 'CenterScreen'
@@ -98,7 +124,7 @@ $top.Height = 128
 $top.Padding = New-Object System.Windows.Forms.Padding(10)
 $form.Controls.Add($top)
 
-$top.Controls.Add((New-Label 'Folder:' 10 12 60))
+$top.Controls.Add((New-Label (T 'gui.folder') 10 12 60))
 
 $txtPath = New-Object System.Windows.Forms.TextBox
 $txtPath.Location = New-Object System.Drawing.Point(75, 12)
@@ -108,14 +134,14 @@ $txtPath.AllowDrop = $true
 $top.Controls.Add($txtPath)
 
 $btnBrowse = New-Object System.Windows.Forms.Button
-$btnBrowse.Text = 'Wybierz...'
+$btnBrowse.Text = T 'gui.browse'
 $btnBrowse.Location = New-Object System.Drawing.Point(805, 11)
 $btnBrowse.Size = New-Object System.Drawing.Size(95, 26)
 $btnBrowse.Anchor = 'Top, Right'
 $top.Controls.Add($btnBrowse)
 
 $chkRecurse = New-Object System.Windows.Forms.CheckBox
-$chkRecurse.Text = 'Podfoldery'
+$chkRecurse.Text = T 'gui.recurse'
 $chkRecurse.Location = New-Object System.Drawing.Point(915, 13)
 $chkRecurse.Size = New-Object System.Drawing.Size(95, 22)
 $chkRecurse.Checked = $true
@@ -123,7 +149,7 @@ $chkRecurse.Anchor = 'Top, Right'
 $top.Controls.Add($chkRecurse)
 
 $chkVideo = New-Object System.Windows.Forms.CheckBox
-$chkVideo.Text = 'Filmy'
+$chkVideo.Text = T 'gui.video'
 $chkVideo.Location = New-Object System.Drawing.Point(1015, 13)
 $chkVideo.Size = New-Object System.Drawing.Size(80, 22)
 $chkVideo.Anchor = 'Top, Right'
@@ -131,7 +157,7 @@ $top.Controls.Add($chkVideo)
 
 # ---- format ----------------------------------------------------------------
 
-$top.Controls.Add((New-Label 'Format:' 10 44 60))
+$top.Controls.Add((New-Label (T 'gui.format') 10 44 60))
 
 $cmbPreset = New-Object System.Windows.Forms.ComboBox
 $cmbPreset.Location = New-Object System.Drawing.Point(75, 44)
@@ -149,7 +175,7 @@ $txtFormat.ReadOnly = $true
 $txtFormat.BackColor = [System.Drawing.SystemColors]::Control
 $top.Controls.Add($txtFormat)
 
-$top.Controls.Add((New-Label 'Strefa nazwy:' 665 44 85))
+$top.Controls.Add((New-Label (T 'gui.zoneLabel') 665 44 85))
 
 $cmbZone = New-Object System.Windows.Forms.ComboBox
 $cmbZone.Location = New-Object System.Drawing.Point(755, 44)
@@ -162,20 +188,20 @@ $top.Controls.Add($cmbZone)
 
 # ---- prefiks / sufiks ------------------------------------------------------
 
-$top.Controls.Add((New-Label 'Prefiks:' 10 76 60))
+$top.Controls.Add((New-Label (T 'gui.prefix') 10 76 60))
 $txtPrefix = New-Object System.Windows.Forms.TextBox
 $txtPrefix.Location = New-Object System.Drawing.Point(75, 76)
 $txtPrefix.Size = New-Object System.Drawing.Size(150, 24)
 $top.Controls.Add($txtPrefix)
 
-$top.Controls.Add((New-Label 'Sufiks:' 240 76 50))
+$top.Controls.Add((New-Label (T 'gui.suffix') 240 76 50))
 $txtSuffix = New-Object System.Windows.Forms.TextBox
 $txtSuffix.Location = New-Object System.Drawing.Point(292, 76)
 $txtSuffix.Size = New-Object System.Drawing.Size(150, 24)
 $top.Controls.Add($txtSuffix)
 
 $lblHint = New-Object System.Windows.Forms.Label
-$lblHint.Text = 'Przeciagnij na okno folder albo pojedyncze pliki. Dwuklik otwiera plik. Podglad nic nie zmienia.'
+$lblHint.Text = T 'gui.hint'
 $lblHint.Location = New-Object System.Drawing.Point(460, 79)
 $lblHint.Size = New-Object System.Drawing.Size(560, 20)
 $lblHint.ForeColor = [System.Drawing.Color]::DimGray
@@ -195,33 +221,33 @@ $progress.Anchor = 'Top, Left, Right'
 $bottom.Controls.Add($progress)
 
 $lblStatus = New-Object System.Windows.Forms.Label
-$lblStatus.Text = 'Wskaz folder ze zdjeciami i kliknij Podglad.'
+$lblStatus.Text = T 'gui.status.start'
 $lblStatus.Location = New-Object System.Drawing.Point(10, 30)
 $lblStatus.Size = New-Object System.Drawing.Size(1145, 20)
 $lblStatus.Anchor = 'Top, Left, Right'
 $bottom.Controls.Add($lblStatus)
 
 $btnPreview = New-Object System.Windows.Forms.Button
-$btnPreview.Text = 'Podglad'
+$btnPreview.Text = T 'gui.preview'
 $btnPreview.Location = New-Object System.Drawing.Point(10, 56)
 $btnPreview.Size = New-Object System.Drawing.Size(120, 30)
 $bottom.Controls.Add($btnPreview)
 
 $btnCommit = New-Object System.Windows.Forms.Button
-$btnCommit.Text = 'Zmien nazwy'
+$btnCommit.Text = T 'gui.commit'
 $btnCommit.Location = New-Object System.Drawing.Point(140, 56)
 $btnCommit.Size = New-Object System.Drawing.Size(130, 30)
 $btnCommit.Enabled = $false
 $bottom.Controls.Add($btnCommit)
 
 $btnUndo = New-Object System.Windows.Forms.Button
-$btnUndo.Text = 'Cofnij z logu...'
+$btnUndo.Text = T 'gui.undo'
 $btnUndo.Location = New-Object System.Drawing.Point(280, 56)
 $btnUndo.Size = New-Object System.Drawing.Size(130, 30)
 $bottom.Controls.Add($btnUndo)
 
 $btnSelectAll = New-Object System.Windows.Forms.Button
-$btnSelectAll.Text = 'Zaznacz wszystkie'
+$btnSelectAll.Text = T 'gui.selectAll'
 $btnSelectAll.Location = New-Object System.Drawing.Point(420, 56)
 $btnSelectAll.Size = New-Object System.Drawing.Size(150, 30)
 $btnSelectAll.Enabled = $false
@@ -230,13 +256,13 @@ $bottom.Controls.Add($btnSelectAll)
 # Filtr widoku, nie parametr skanowania - dlatego jest przy tabeli, a nie
 # w panelu gornym. Przelaczenie nie uruchamia skanu od nowa.
 $chkOnlyChanged = New-Object System.Windows.Forms.CheckBox
-$chkOnlyChanged.Text = 'Pokaz tylko pliki do zmiany'
+$chkOnlyChanged.Text = T 'gui.onlyChanged'
 $chkOnlyChanged.Location = New-Object System.Drawing.Point(590, 62)
 $chkOnlyChanged.Size = New-Object System.Drawing.Size(220, 22)
 $bottom.Controls.Add($chkOnlyChanged)
 
 $btnClose = New-Object System.Windows.Forms.Button
-$btnClose.Text = 'Zamknij'
+$btnClose.Text = T 'gui.close'
 $btnClose.Location = New-Object System.Drawing.Point(1055, 56)
 $btnClose.Size = New-Object System.Drawing.Size(100, 30)
 $btnClose.Anchor = 'Top, Right'
@@ -259,6 +285,21 @@ $grid.AlternatingRowsDefaultCellStyle.BackColor = [System.Drawing.Color]::FromAr
 $form.Controls.Add($grid)
 $grid.BringToFront()
 
+# Nazwy kolumn sa stale i angielskie, bo kod siega po nich po nazwie. Dla
+# uzytkownika liczy sie HeaderText, i to jego tlumaczymy - dzieki temu zmiana
+# jezyka nie moze zepsuc zadnego odwolania do komorki.
+$colHeaders = [ordered]@{
+    'Pick'    = T 'gui.col.pick'
+    'State'   = T 'gui.col.state'
+    'OldName' = T 'col.oldName'
+    'NewName' = T 'col.newName'
+    'Zone'    = T 'col.zone'
+    'Utc'     = 'UTC'
+    'Place'   = T 'col.place'
+    'Source'  = T 'col.source'
+    'Notes'   = T 'gui.col.notes'
+}
+
 # ================================================================= funkcje
 
 # ---- co skanujemy ----------------------------------------------------------
@@ -273,9 +314,9 @@ function Set-InputPaths([string[]]$paths) {
             $txtPath.Text = $script:inputPaths[0]
         } elseif ($script:inputPaths.Count -gt 1) {
             $dirs = @($script:inputPaths | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
-            $word = if ($dirs.Count -eq 0) { 'plikow' } else { 'pozycji' }
-            $txtPath.Text = '{0} wskazanych {1} z {2}' -f `
-                $script:inputPaths.Count, $word, ([System.IO.Path]::GetDirectoryName($script:inputPaths[0]))
+            $where = [System.IO.Path]::GetDirectoryName($script:inputPaths[0])
+            $key = if ($dirs.Count -eq 0) { 'gui.path.files' } else { 'gui.path.items' }
+            $txtPath.Text = T $key $script:inputPaths.Count $where
         }
     } finally {
         $script:settingPath = $false
@@ -292,7 +333,7 @@ function Get-InputPaths {
 
 function Get-RowOldPath($row) {
     $folder = [string]$row.Cells['Folder'].Value
-    $name = [string]$row.Cells['Stara nazwa'].Value
+    $name = [string]$row.Cells['OldName'].Value
     if (-not $folder -or -not $name) { return $null }
     return [System.IO.Path]::Combine($folder, $name)
 }
@@ -300,7 +341,7 @@ function Get-RowOldPath($row) {
 function Set-RowChoice($row, [bool]$value) {
     $path = Get-RowOldPath $row
     if (-not $path) { return }
-    if ([bool]$row.Cells['Zmien'].Value -ne $value) { $row.Cells['Zmien'].Value = $value }
+    if ([bool]$row.Cells['Pick'].Value -ne $value) { $row.Cells['Pick'].Value = $value }
     if ($value) { [void]$script:chosen.Add($path) } else { [void]$script:chosen.Remove($path) }
 }
 
@@ -314,15 +355,15 @@ function Set-RowsChoice($rows, [bool]$value) {
     try {
         $groups = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($r in $rows) {
-            if ($r.Cells['Zmien'].ReadOnly) { continue }
+            if ($r.Cells['Pick'].ReadOnly) { continue }
             Set-RowChoice $r $value
-            $g = [string]$r.Cells['Grupa'].Value
+            $g = [string]$r.Cells['Group'].Value
             if ($g) { [void]$groups.Add($g) }
         }
         if ($groups.Count -gt 0) {
             foreach ($r in $grid.Rows) {
-                if ($r.Cells['Zmien'].ReadOnly) { continue }
-                if ($groups.Contains([string]$r.Cells['Grupa'].Value)) { Set-RowChoice $r $value }
+                if ($r.Cells['Pick'].ReadOnly) { continue }
+                if ($groups.Contains([string]$r.Cells['Group'].Value)) { Set-RowChoice $r $value }
             }
         }
     } finally {
@@ -347,11 +388,11 @@ function Update-ChoiceState {
     $total = Get-SelectableCount
     $n = $script:chosen.Count
     $btnSelectAll.Enabled = ($total -gt 0) -and ($null -eq $script:job)
-    if ($total -gt 0 -and $n -ge $total) { $btnSelectAll.Text = 'Odznacz wszystkie' }
-    else { $btnSelectAll.Text = 'Zaznacz wszystkie' }
+    if ($total -gt 0 -and $n -ge $total) { $btnSelectAll.Text = T 'gui.selectNone' }
+    else { $btnSelectAll.Text = T 'gui.selectAll' }
 
     $btnCommit.Enabled = ($n -gt 0) -and ($total -gt 0) -and ($null -eq $script:job)
-    if ($n -gt 0) { $btnCommit.Text = "Zmien nazwy ($n)" } else { $btnCommit.Text = 'Zmien nazwy' }
+    if ($n -gt 0) { $btnCommit.Text = T 'gui.commitN' $n } else { $btnCommit.Text = T 'gui.commit' }
 }
 
 function Set-Busy([bool]$busy, [string]$status) {
@@ -365,15 +406,15 @@ function Set-Busy([bool]$busy, [string]$status) {
         # log do cofniecia zapisuje sie po zakonczeniu petli, wiec przerwanie w
         # polowie zostawiloby przemianowane pliki bez sciezki powrotu.
         if ($script:jobKind -eq 'Preview') {
-            $btnPreview.Text = 'Przerwij'
+            $btnPreview.Text = T 'gui.stop'
             $btnPreview.Enabled = $true
         } else {
             # Wyszarzony napis "Przerwij" sugerowalby, ze przerwanie bylo mozliwe.
-            $btnPreview.Text = 'Podglad'
+            $btnPreview.Text = T 'gui.preview'
             $btnPreview.Enabled = $false
         }
     } else {
-        $btnPreview.Text = 'Podglad'
+        $btnPreview.Text = T 'gui.preview'
         $btnPreview.Enabled = $true
     }
 
@@ -389,28 +430,28 @@ function Stop-Engine {
     try { $script:job.Stop() } catch { }
     try { $script:job.Dispose() } catch { }
     $script:job = $null
-    Set-Busy $false 'Przerwane. Kliknij Podglad, zeby zaczac od nowa.'
+    Set-Busy $false (T 'gui.status.aborted')
 }
 
 # Uruchamia podglad. $silent = wywolane automatycznie (po wybraniu folderu),
 # wiec bez okienek z bledami - komunikat idzie w pasek stanu.
 function Start-Preview([bool]$silent) {
     if ($null -ne $script:job) {
-        $lblStatus.Text = 'Trwa jeszcze poprzednia operacja.'
+        $lblStatus.Text = T 'gui.busy'
         return
     }
     $paths = @(Get-InputPaths)
     if ($paths.Count -eq 0) {
         if (-not $silent) {
-            [void][System.Windows.Forms.MessageBox]::Show('Najpierw wskaz folder ze zdjeciami.', 'Brak folderu', 'OK', 'Information')
+            [void][System.Windows.Forms.MessageBox]::Show((T 'gui.pickFolder'), (T 'gui.ttl.noFolder'), 'OK', 'Information')
         }
         return
     }
     $missing = @($paths | Where-Object { -not (Test-Path -LiteralPath $_) })
     if ($missing.Count -gt 0) {
-        $path = $missing[0]
-        if ($silent) { $lblStatus.Text = "Nie ma takiej sciezki: $path" }
-        else { [void][System.Windows.Forms.MessageBox]::Show("Nie ma takiej sciezki:`r`n$path", 'Brak folderu', 'OK', 'Warning') }
+        $msg = T 'warn.noSuchPath' $missing[0]
+        if ($silent) { $lblStatus.Text = $msg }
+        else { [void][System.Windows.Forms.MessageBox]::Show($msg, (T 'gui.ttl.noFolder'), 'OK', 'Warning') }
         return
     }
     $grid.DataSource = $null
@@ -419,7 +460,7 @@ function Start-Preview([bool]$silent) {
     $script:chosen.Clear()
     Update-ChoiceState
     $script:jobKind = 'Preview'
-    Set-Busy $true 'Czytam EXIF...'
+    Set-Busy $true (T 'gui.status.exif')
     Start-Engine 'Preview' (Get-EngineParameters $false)
 }
 
@@ -432,13 +473,16 @@ function Get-EngineParameters([bool]$commit) {
         Path     = @(Get-InputPaths)
         Format   = Get-SelectedFormat
         PassThru = $true
+        # Uwagi i powody pominiecia przychodza z silnika gotowym tekstem,
+        # wiec musi on mowic tym samym jezykiem, co okno.
+        Language = $script:uiLang
     }
     if ($chkRecurse.Checked) { $p['Recurse'] = $true }
     if ($chkVideo.Checked) { $p['IncludeVideo'] = $true }
     if ($txtPrefix.Text) { $p['Prefix'] = $txtPrefix.Text }
     if ($txtSuffix.Text) { $p['Suffix'] = $txtSuffix.Text }
     $z = $cmbZone.Text
-    if ($z -and $z -ne '(czas lokalny miejsca)') { $p['ReferenceZone'] = $z }
+    if ($z -and $z -ne $script:zoneAuto) { $p['ReferenceZone'] = $z }
     if ($commit) {
         $p['Commit'] = $true
         # Skanujemy caly zbior, a zawezamy dopiero zmiane nazw - dzieki temu plik
@@ -465,7 +509,7 @@ function Start-Engine([string]$kind, $parameters) {
 function Get-RowFilePath($row) {
     $folder = [string]$row.Cells['Folder'].Value
     if (-not $folder) { return $null }
-    foreach ($col in @('Stara nazwa', 'Nowa nazwa')) {
+    foreach ($col in @('OldName', 'NewName')) {
         $name = [string]$row.Cells[$col].Value
         if (-not $name) { continue }
         $candidate = Join-Path $folder $name
@@ -474,32 +518,32 @@ function Get-RowFilePath($row) {
     return $null
 }
 
-function Add-ResultRow($table, [string]$stan, [string]$oldPath, [string]$newName, $a, [string]$note) {
+function Add-ResultRow($table, [string]$state, [string]$oldPath, [string]$newName, $a, [string]$note) {
     $row = $table.NewRow()
-    $row['Zmien'] = $script:chosen.Contains($oldPath)
-    $row['Grupa'] = if ($a -and $a.Group) { $a.Group } else { '' }
-    $row['Stan'] = $stan
-    $row['Stara nazwa'] = Split-Path -Leaf $oldPath
-    $row['Nowa nazwa'] = $newName
-    $row['Strefa nazwy'] = if ($a -and $a.Zone) { $a.Zone } else { '-' }
-    $row['UTC'] = if ($a) { $a.Offset } else { '-' }
-    $row['Miejsce'] = if ($a -and $a.Location) { $a.Location } else { '-' }
-    $row['Zrodlo'] = if ($a) { $a.Source } else { '-' }
-    $row['Uwagi'] = $note
+    $row['Pick'] = $script:chosen.Contains($oldPath)
+    $row['Group'] = if ($a -and $a.Group) { $a.Group } else { '' }
+    $row['State'] = $state
+    $row['OldName'] = Split-Path -Leaf $oldPath
+    $row['NewName'] = $newName
+    $row['Zone'] = if ($a -and $a.Zone) { $a.Zone } else { '-' }
+    $row['Utc'] = if ($a) { $a.Offset } else { '-' }
+    $row['Place'] = if ($a -and $a.Location) { $a.Location } else { '-' }
+    $row['Source'] = if ($a) { $a.Source } else { '-' }
+    $row['Notes'] = $note
     $row['Folder'] = Split-Path -Parent $oldPath
     $table.Rows.Add($row)
 }
 
 function Show-Result($result) {
     $table = New-Object System.Data.DataTable
-    [void]$table.Columns.Add('Zmien', [bool])
-    foreach ($c in @('Stan', 'Stara nazwa', 'Nowa nazwa', 'Strefa nazwy', 'UTC', 'Miejsce', 'Zrodlo', 'Uwagi', 'Folder', 'Grupa')) {
+    [void]$table.Columns.Add('Pick', [bool])
+    foreach ($c in @('State', 'OldName', 'NewName', 'Zone', 'Utc', 'Place', 'Source', 'Notes', 'Folder', 'Group')) {
         [void]$table.Columns.Add($c, [string])
     }
 
     foreach ($a in $result.Actions) {
         $note = if ($a.Note) { $a.Note } else { '' }
-        Add-ResultRow $table 'do zmiany' $a.Old (Split-Path -Leaf $a.New) $a $note
+        Add-ResultRow $table $script:stChange $a.Old (Split-Path -Leaf $a.New) $a $note
     }
 
     # Pliki o poprawnej nazwie pokazujemy tez - inaczej gotowy folder daje pusta
@@ -507,43 +551,44 @@ function Show-Result($result) {
     if (-not $chkOnlyChanged.Checked) {
         foreach ($a in $result.Unchanged) {
             $note = if ($a.Note) { $a.Note } else { '' }
-            Add-ResultRow $table 'bez zmian' $a.Old (Split-Path -Leaf $a.New) $a $note
+            Add-ResultRow $table $script:stSame $a.Old (Split-Path -Leaf $a.New) $a $note
         }
         foreach ($p in $result.Problems) {
             $row = $table.NewRow()
-            $row['Zmien'] = $false
-            $row['Grupa'] = ''
-            $row['Stan'] = 'pominiety'
-            $row['Stara nazwa'] = $p.Plik
-            $row['Nowa nazwa'] = ''
-            $row['Strefa nazwy'] = '-'
-            $row['UTC'] = '-'
-            $row['Miejsce'] = '-'
-            $row['Zrodlo'] = '-'
-            $row['Uwagi'] = $p.Powod
+            $row['Pick'] = $false
+            $row['Group'] = ''
+            $row['State'] = $script:stSkip
+            $row['OldName'] = $p.File
+            $row['NewName'] = ''
+            $row['Zone'] = '-'
+            $row['Utc'] = '-'
+            $row['Place'] = '-'
+            $row['Source'] = '-'
+            $row['Notes'] = $p.Reason
             $row['Folder'] = $p.Folder
             $table.Rows.Add($row)
         }
     }
 
     $grid.DataSource = $table
+    foreach ($name in $colHeaders.Keys) { $grid.Columns[$name].HeaderText = $colHeaders[$name] }
     $grid.Columns['Folder'].Visible = $false
-    $grid.Columns['Grupa'].Visible = $false
-    $grid.Columns['Miejsce'].Visible = [bool]$cmbZone.Text -and $cmbZone.Text -ne '(czas lokalny miejsca)'
-    $grid.Columns['Zmien'].FillWeight = 6
-    $grid.Columns['Zmien'].ToolTipText = 'Zaznacz pliki, ktorym zmienic nazwe'
-    $grid.Columns['Stan'].FillWeight = 9
-    $grid.Columns['Stara nazwa'].FillWeight = 21
-    $grid.Columns['Nowa nazwa'].FillWeight = 27
-    $grid.Columns['Strefa nazwy'].FillWeight = 13
-    $grid.Columns['UTC'].FillWeight = 7
-    $grid.Columns['Zrodlo'].FillWeight = 14
-    $grid.Columns['Uwagi'].FillWeight = 20
+    $grid.Columns['Group'].Visible = $false
+    $grid.Columns['Place'].Visible = [bool]$cmbZone.Text -and $cmbZone.Text -ne $script:zoneAuto
+    $grid.Columns['Pick'].FillWeight = 6
+    $grid.Columns['Pick'].ToolTipText = T 'gui.tip.pick'
+    $grid.Columns['State'].FillWeight = 9
+    $grid.Columns['OldName'].FillWeight = 21
+    $grid.Columns['NewName'].FillWeight = 27
+    $grid.Columns['Zone'].FillWeight = 13
+    $grid.Columns['Utc'].FillWeight = 7
+    $grid.Columns['Source'].FillWeight = 14
+    $grid.Columns['Notes'].FillWeight = 20
 
     # Zaznaczac mozna tylko to, co faktycznie da sie teraz przemianowac. Po
     # zatwierdzeniu tabela pokazuje juz wykonane zmiany, wiec pola wyboru gasna
     # do czasu ponownego podgladu.
-    foreach ($c in $grid.Columns) { $c.ReadOnly = ($c.Name -ne 'Zmien') }
+    foreach ($c in $grid.Columns) { $c.ReadOnly = ($c.Name -ne 'Pick') }
     $selectable = ($result.Phase -eq 'Preview')
 
     # Kolor jest tylko dodatkiem - stan niesie kolumna tekstowa, wiec dziala tez
@@ -551,12 +596,11 @@ function Show-Result($result) {
     $okColor = [System.Drawing.Color]::FromArgb(233, 246, 233)
     $skipColor = [System.Drawing.Color]::FromArgb(255, 246, 214)
     foreach ($r in $grid.Rows) {
-        switch ([string]$r.Cells['Stan'].Value) {
-            'bez zmian' { $r.DefaultCellStyle.BackColor = $okColor }
-            'pominiety' { $r.DefaultCellStyle.BackColor = $skipColor }
-        }
-        if (-not ($selectable -and [string]$r.Cells['Stan'].Value -eq 'do zmiany')) {
-            $r.Cells['Zmien'].ReadOnly = $true
+        $state = [string]$r.Cells['State'].Value
+        if ($state -eq $script:stSame) { $r.DefaultCellStyle.BackColor = $okColor }
+        elseif ($state -eq $script:stSkip) { $r.DefaultCellStyle.BackColor = $skipColor }
+        if (-not ($selectable -and $state -eq $script:stChange)) {
+            $r.Cells['Pick'].ReadOnly = $true
         }
     }
     Update-ChoiceState
@@ -583,23 +627,23 @@ function Complete-Job {
     Set-Busy $false ''
 
     if ($errText -and -not $result) {
-        $lblStatus.Text = 'Blad - szczegoly w okienku.'
-        [void][System.Windows.Forms.MessageBox]::Show($errText, 'Blad', 'OK', 'Error')
+        $lblStatus.Text = T 'gui.status.error'
+        [void][System.Windows.Forms.MessageBox]::Show($errText, (T 'gui.ttl.error'), 'OK', 'Error')
         return
     }
 
     if ($script:jobKind -eq 'Undo') {
-        $lblStatus.Text = 'Cofniecie zakonczone. Kliknij Podglad, zeby zobaczyc aktualny stan folderu.'
+        $lblStatus.Text = T 'gui.status.undoDone'
         $grid.DataSource = $null
         $script:lastResult = $null
         $script:chosen.Clear()
         Update-ChoiceState
-        if ($errText) { [void][System.Windows.Forms.MessageBox]::Show($errText, 'Ostrzezenia przy cofaniu', 'OK', 'Warning') }
+        if ($errText) { [void][System.Windows.Forms.MessageBox]::Show($errText, (T 'gui.ttl.undoWarn'), 'OK', 'Warning') }
         return
     }
 
     if (-not $result) {
-        $lblStatus.Text = 'Skrypt nie zwrocil wyniku - sprawdz sciezke i format.'
+        $lblStatus.Text = T 'gui.status.noResult'
         return
     }
 
@@ -610,17 +654,17 @@ function Complete-Job {
 
     if ($result.Phase -eq 'Commit') {
         $btnCommit.Enabled = $false
-        $msg = "Zmieniono nazwy: $($result.Renamed)   Bledy: $($result.Errors)"
+        $msg = T 'rep.renamed' $result.Renamed $result.Errors
         if ($result.LogPath) {
-            $msg += "`r`nLog do cofniecia: $($result.LogPath)"
+            $msg += "`r`n" + (T 'rep.undoLog' $result.LogPath)
         }
         $lblStatus.Text = $msg -replace "`r`n", '   '
-        [void][System.Windows.Forms.MessageBox]::Show($msg, 'Gotowe', 'OK', 'Information')
+        [void][System.Windows.Forms.MessageBox]::Show($msg, (T 'gui.ttl.done'), 'OK', 'Information')
     } else {
         Update-ChoiceState
-        $lblStatus.Text = ('Do zmiany: {0}   Nazwa poprawna od razu: {1}   Pominiete: {2}   |   strefa z GPS: {3}, offset z EXIF: {4}, bez korekty: {5}   |   tzdata {6}' -f `
-                $result.Actions.Count, $result.Unchanged.Count, $result.Problems.Count,
-            $result.CountGps, $result.CountExif, $result.CountLocal, $result.TzVersion)
+        $lblStatus.Text = T 'gui.status.summary' `
+            $result.Actions.Count $result.Unchanged.Count $result.Problems.Count `
+            $result.CountGps $result.CountExif $result.CountLocal $result.TzVersion
     }
 }
 
@@ -660,7 +704,7 @@ $cmbPreset.Add_SelectedIndexChanged({
 
 $btnBrowse.Add_Click({
         $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-        $dlg.Description = 'Wskaz folder ze zdjeciami'
+        $dlg.Description = T 'gui.dlg.pickFolder'
         if ($txtPath.Text -and (Test-Path -LiteralPath $txtPath.Text)) { $dlg.SelectedPath = $txtPath.Text }
         if ($dlg.ShowDialog() -eq 'OK') {
             Set-InputPaths @($dlg.SelectedPath)
@@ -713,9 +757,9 @@ $grid.Add_CurrentCellDirtyStateChanged({
 $grid.Add_CellValueChanged({
         param($sender, $e)
         if ($e.RowIndex -lt 0 -or $e.ColumnIndex -lt 0) { return }
-        if ($grid.Columns[$e.ColumnIndex].Name -ne 'Zmien') { return }
+        if ($grid.Columns[$e.ColumnIndex].Name -ne 'Pick') { return }
         $row = $grid.Rows[$e.RowIndex]
-        Set-RowsChoice @($row) ([bool]$row.Cells['Zmien'].Value)
+        Set-RowsChoice @($row) ([bool]$row.Cells['Pick'].Value)
     })
 
 # Spacja na wielu zaznaczonych wierszach przelacza je wszystkie naraz -
@@ -725,7 +769,7 @@ $grid.Add_KeyDown({
         param($sender, $e)
         if ($e.KeyCode -ne [System.Windows.Forms.Keys]::Space) { return }
         if ($grid.SelectedRows.Count -lt 2 -or $null -eq $grid.CurrentRow) { return }
-        $value = -not [bool]$grid.CurrentRow.Cells['Zmien'].Value
+        $value = -not [bool]$grid.CurrentRow.Cells['Pick'].Value
         Set-RowsChoice $grid.SelectedRows $value
         $e.Handled = $true
     })
@@ -735,18 +779,17 @@ $btnCommit.Add_Click({
         $n = $script:chosen.Count
         if ($n -eq 0) { return }
         $answer = [System.Windows.Forms.MessageBox]::Show(
-            "Zmienic nazwy $n plikow?`r`n`r`nZapisze sie log, ktorym mozna to cofnac.",
-            'Potwierdzenie', 'YesNo', 'Question')
+            (T 'gui.ask.commit' $n), (T 'gui.ttl.confirm'), 'YesNo', 'Question')
         if ($answer -ne 'Yes') { return }
         $script:jobKind = 'Commit'      # Set-Busy to czyta, zeby nie dac przerwac
-        Set-Busy $true 'Zmieniam nazwy...'
+        Set-Busy $true (T 'gui.status.renaming')
         Start-Engine 'Commit' (Get-EngineParameters $true)
     })
 
 $btnUndo.Add_Click({
         $dlg = New-Object System.Windows.Forms.OpenFileDialog
-        $dlg.Title = 'Wybierz log do cofniecia'
-        $dlg.Filter = 'Logi zmiany nazw (rename-log-*.csv)|rename-log-*.csv|Wszystkie pliki CSV (*.csv)|*.csv'
+        $dlg.Title = T 'gui.dlg.pickLog'
+        $dlg.Filter = T 'gui.dlg.logFilter'
         # Nowe logi sa w logs\, starsze moga jeszcze lezec obok skryptu.
         $logDirs = @((Join-Path $scriptDir 'logs'), $scriptDir) | Where-Object { Test-Path -LiteralPath $_ }
         $logs = @(foreach ($d in $logDirs) {
@@ -761,8 +804,8 @@ $btnUndo.Add_Click({
         }
         if ($dlg.ShowDialog() -ne 'OK') { return }
         $script:jobKind = 'Undo'        # jak wyzej - cofania nie przerywamy
-        Set-Busy $true 'Cofam zmiane nazw...'
-        Start-Engine 'Undo' @{ Undo = $dlg.FileName }
+        Set-Busy $true (T 'gui.status.undoing')
+        Start-Engine 'Undo' @{ Undo = $dlg.FileName; Language = $script:uiLang }
     })
 
 $grid.Add_CellDoubleClick({
@@ -771,16 +814,15 @@ $grid.Add_CellDoubleClick({
         $path = Get-RowFilePath $grid.Rows[$e.RowIndex]
         if (-not $path) {
             [void][System.Windows.Forms.MessageBox]::Show(
-                'Nie znalazlem tego pliku na dysku. Kliknij Podglad, zeby odswiezyc liste.',
-                'Plik nieodnaleziony', 'OK', 'Information')
+                (T 'gui.msg.fileGone'), (T 'gui.ttl.fileGone'), 'OK', 'Information')
             return
         }
         try {
             Start-Process -FilePath $path
         } catch {
             [void][System.Windows.Forms.MessageBox]::Show(
-                ("Nie udalo sie otworzyc pliku:`r`n{0}`r`n`r`n{1}" -f $path, $_.Exception.Message),
-                'Blad otwierania', 'OK', 'Warning')
+                (T 'gui.msg.openFailed' $path $_.Exception.Message),
+                (T 'gui.ttl.openFailed'), 'OK', 'Warning')
         }
     })
 
@@ -796,7 +838,7 @@ $form.Add_FormClosing({
         param($sender, $e)
         if ($null -ne $script:job) {
             $answer = [System.Windows.Forms.MessageBox]::Show(
-                'Trwa jeszcze operacja. Zamknac okno?', 'Operacja w toku', 'YesNo', 'Warning')
+                (T 'gui.ask.close'), (T 'gui.ttl.running'), 'YesNo', 'Warning')
             if ($answer -ne 'Yes') { $e.Cancel = $true; return }
             try { $script:job.Stop(); $script:job.Dispose() } catch { }
         }
@@ -805,7 +847,7 @@ $form.Add_FormClosing({
 
 # ============================================ wczytanie listy stref na start
 
-[void]$cmbZone.Items.Add('(czas lokalny miejsca)')
+[void]$cmbZone.Items.Add($script:zoneAuto)
 $cmbZone.SelectedIndex = 0
 try {
     $csPath = Join-Path $scriptDir 'PhotoTime.cs'
@@ -816,9 +858,9 @@ try {
     $dataFile = Join-Path $scriptDir 'tzdata.bin'
     $tz = [PhotoTime.TzDb]::Load($dataFile)
     foreach ($z in ($tz.ZoneNames | Sort-Object)) { [void]$cmbZone.Items.Add($z) }
-    $lblStatus.Text = ('Wskaz folder ze zdjeciami i kliknij Podglad.   (tzdata {0}, {1} stref)' -f $tz.TzVersion, $tz.ZoneNames.Count)
+    $lblStatus.Text = T 'gui.status.ready' $tz.TzVersion $tz.ZoneNames.Count
 } catch {
-    $lblStatus.Text = 'Nie udalo sie wczytac listy stref: ' + $_.Exception.Message
+    $lblStatus.Text = T 'gui.status.zonesFailed' $_.Exception.Message
 }
 
 # Folder albo pliki podane przy uruchomieniu (np. przeciagniete na

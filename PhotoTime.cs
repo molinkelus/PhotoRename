@@ -17,6 +17,52 @@ using System.Text;
 
 namespace PhotoTime
 {
+    // ============================================================== messages
+
+    /// <summary>
+    /// Teksty widoczne dla uzytkownika. Domyslnie angielskie; warstwa
+    /// PowerShella podmienia je na inny jezyk przez Set(). Biblioteka uzyta
+    /// sama, bez skryptu, mowi po angielsku i nic jej nie brakuje.
+    /// </summary>
+    public static class Msg
+    {
+        static readonly Dictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "tz.badSignature",    "tzdata.bin: wrong file signature" },
+            { "tz.badVersion",      "tzdata.bin: unsupported version {0}" },
+            { "exif.truncated",     "truncated TIFF header" },
+            { "exif.byteOrder",     "bad TIFF byte-order mark" },
+            { "exif.pastEnd",       "read past the end of the data" },
+            { "file.tooSmall",      "file too small" },
+            { "file.unknownFormat", "unknown file format" },
+            { "err.noZone",         "no time zone for these coordinates" },
+            { "err.noGps",          "no GPS coordinates in the file" },
+            { "err.noDate",         "no capture date in the file" },
+            { "err.videoNoGps",     "video without GPS coordinates; no way to tell which local time applies" },
+            { "note.assumedZone",   "no camera offset tag; assumed the clock was already set to {0}" },
+            { "note.clockVsPlace",  "camera clock was on {0}, the location is on {1}" },
+            { "note.usedOffset",    "no GPS; used the camera clock offset" },
+            { "note.asRecorded",    "no GPS and no offset tag; used DateTimeOriginal unchanged" },
+        };
+
+        /// <summary>Podmienia jeden tekst. Nieznany klucz jest ignorowany,
+        /// zeby starsza wersja biblioteki nie wywrocila nowszego skryptu.</summary>
+        public static void Set(string key, string text)
+        {
+            if (string.IsNullOrEmpty(key) || text == null) return;
+            if (Texts.ContainsKey(key)) Texts[key] = text;
+        }
+
+        public static string Get(string key, params object[] args)
+        {
+            string s;
+            if (!Texts.TryGetValue(key, out s)) return key;
+            return args == null || args.Length == 0
+                ? s
+                : string.Format(CultureInfo.InvariantCulture, s, args);
+        }
+    }
+
     // ================================================================= TzDb
 
     public class TzDb
@@ -102,10 +148,10 @@ namespace PhotoTime
             db._d = raw;
             db._p = 0;
             if (raw.Length < 5 || raw[0] != 'T' || raw[1] != 'Z' || raw[2] != 'B' || raw[3] != 'D')
-                throw new InvalidDataException("tzdata.bin: bledna sygnatura pliku");
+                throw new InvalidDataException(Msg.Get("tz.badSignature"));
             db._p = 4;
             int ver = raw[db._p++];
-            if (ver != 2) throw new InvalidDataException("tzdata.bin: nieobslugiwana wersja " + ver);
+            if (ver != 2) throw new InvalidDataException(Msg.Get("tz.badVersion", ver));
 
             db.TzVersion = db.RdStr();
             db.Scale = (int)db.RdVarint();
@@ -264,21 +310,21 @@ namespace PhotoTime
         {
             d = data;
             baseOff = tiffStart;
-            if (tiffStart + 8 > d.Length) throw new InvalidDataException("obciety naglowek TIFF");
+            if (tiffStart + 8 > d.Length) throw new InvalidDataException(Msg.Get("exif.truncated"));
             if (d[tiffStart] == 0x49 && d[tiffStart + 1] == 0x49) le = true;
             else if (d[tiffStart] == 0x4D && d[tiffStart + 1] == 0x4D) le = false;
-            else throw new InvalidDataException("bledny znacznik kolejnosci bajtow TIFF");
+            else throw new InvalidDataException(Msg.Get("exif.byteOrder"));
         }
 
         ushort U16(int o)
         {
-            if (o < 0 || o + 2 > d.Length) throw new InvalidDataException("odczyt poza koncem danych");
+            if (o < 0 || o + 2 > d.Length) throw new InvalidDataException(Msg.Get("exif.pastEnd"));
             return le ? (ushort)(d[o] | (d[o + 1] << 8)) : (ushort)((d[o] << 8) | d[o + 1]);
         }
 
         uint U32(int o)
         {
-            if (o < 0 || o + 4 > d.Length) throw new InvalidDataException("odczyt poza koncem danych");
+            if (o < 0 || o + 4 > d.Length) throw new InvalidDataException(Msg.Get("exif.pastEnd"));
             return le
                 ? (uint)(d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24))
                 : (uint)((d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3]);
@@ -415,7 +461,7 @@ namespace PhotoTime
             {
                 var head = new byte[16];
                 int got = fs.Read(head, 0, head.Length);
-                if (got < 12) throw new InvalidDataException("plik za maly");
+                if (got < 12) throw new InvalidDataException(Msg.Get("file.tooSmall"));
                 fs.Position = 0;
 
                 if (head[0] == 0xFF && head[1] == 0xD8) return ReadJpeg(fs);
@@ -429,7 +475,7 @@ namespace PhotoTime
                         return ReadHeif(fs);
                     return ReadIsoVideo(fs);
                 }
-                throw new InvalidDataException("nieznany format pliku");
+                throw new InvalidDataException(Msg.Get("file.unknownFormat"));
             }
         }
 
@@ -1048,7 +1094,7 @@ namespace PhotoTime
 
             if (mode == "Gps" && zi < 0)
             {
-                r.Error = t.Lat.HasValue ? "brak strefy czasowej dla tych wspolrzednych" : "brak wspolrzednych GPS w pliku";
+                r.Error = Msg.Get(t.Lat.HasValue ? "err.noZone" : "err.noGps");
                 return r;
             }
 
@@ -1057,8 +1103,8 @@ namespace PhotoTime
             {
                 long instant;
                 if (utc.HasValue) instant = utc.Value;
-                else if (dto.HasValue) { instant = db.UtcFromLocalIndex(zi, ToUnix(dto.Value)); r.Note = Join(r.Note, "brak offsetu aparatu; zalozono, ze zegar byl juz ustawiony na " + r.Zone); }
-                else { r.Error = "brak daty wykonania w pliku"; return r; }
+                else if (dto.HasValue) { instant = db.UtcFromLocalIndex(zi, ToUnix(dto.Value)); r.Note = Join(r.Note, Msg.Get("note.assumedZone", r.Zone)); }
+                else { r.Error = Msg.Get("err.noDate"); return r; }
 
                 int off = db.OffsetForIndex(zi, instant);
                 r.UtcSeconds = instant;
@@ -1067,17 +1113,17 @@ namespace PhotoTime
                 if (dto.HasValue && ms > 0) r.Local = r.Local.AddMilliseconds(ms - r.Local.Millisecond);
                 r.TimeSource = utcSrc == null ? "GPS-zone" : "GPS-zone/" + utcSrc;
                 if (camOff.HasValue && camOff.Value != off)
-                    r.Note = Join(r.Note, "zegar aparatu byl na " + OffText(camOff.Value) + ", a miejsce ma " + OffText(off));
+                    r.Note = Join(r.Note, Msg.Get("note.clockVsPlace", OffText(camOff.Value), OffText(off)));
                 r.Ok = true;
                 return r;
             }
 
             if (!dto.HasValue && t.ContainerUtcSeconds.HasValue)
             {
-                r.Error = "film bez wspolrzednych GPS; nie wiadomo, jaki czas lokalny zastosowac";
+                r.Error = Msg.Get("err.videoNoGps");
                 return r;
             }
-            if (!dto.HasValue) { r.Error = "brak daty wykonania w pliku"; return r; }
+            if (!dto.HasValue) { r.Error = Msg.Get("err.noDate"); return r; }
 
             if (camOff.HasValue)
             {
@@ -1085,7 +1131,7 @@ namespace PhotoTime
                 r.OffsetSeconds = camOff.Value;
                 r.UtcSeconds = ToUnix(dto.Value) - camOff.Value;
                 r.TimeSource = "ExifOffset";
-                r.Note = Join(r.Note, t.Lat.HasValue ? "brak strefy czasowej dla tych wspolrzednych" : "brak GPS; uzyto offsetu zegara aparatu");
+                r.Note = Join(r.Note, Msg.Get(t.Lat.HasValue ? "err.noZone" : "note.usedOffset"));
                 r.Ok = true;
                 return r;
             }
@@ -1093,7 +1139,7 @@ namespace PhotoTime
             r.Local = dto.Value;
             r.OffsetSeconds = 0;
             r.TimeSource = "LocalAsIs";
-            r.Note = Join(r.Note, "brak GPS i brak tagu offsetu; uzyto DateTimeOriginal bez zmian");
+            r.Note = Join(r.Note, Msg.Get("note.asRecorded"));
             r.Ok = true;
             return r;
         }

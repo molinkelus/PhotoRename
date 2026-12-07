@@ -1,382 +1,384 @@
-# PhotoRename 1.3.0
+# PhotoRename 1.4.0
 
-Zmiana nazw zdjęć na datę i godzinę wykonania **w strefie czasowej miejsca, w którym zdjęcie powstało** — strefa jest wyznaczana ze współrzędnych GPS zapisanych w pliku.
+Renames photos to the date and time they were taken **in the time zone of the place where they were taken** — the zone is worked out from the GPS coordinates stored in the file.
 
-Działa na Windows, bez żadnych instalacji. Skopiuj folder i uruchom.
+Runs on Windows with no installation of any kind. Copy the folder and run it.
 
-Wersja: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna. Historia zmian i zasady numeracji: [CHANGELOG.md](CHANGELOG.md).
+Version: `.\Rename-Photos.ps1 -Version`, or the window title bar. Change history and numbering rules: [CHANGELOG.md](CHANGELOG.md).
 
-Kod na licencji [MIT](LICENSE). Plik `tzdata.bin` to zbiór danych pochodny od zewnętrznych źródeł na innych licencjach — szczegóły w [NOTICE.md](NOTICE.md).
+The interface speaks **English and Polish**. It follows the Windows display language by itself; `-Language en` or `-Language pl` overrides that.
+
+The code is under the [MIT](LICENSE) license. The file `tzdata.bin` is a data set derived from external sources under different licenses — details in [NOTICE.md](NOTICE.md).
 
 ---
 
-## Okno (GUI)
+## The window (GUI)
 
-Jeśli nie chcesz pisać w konsoli, kliknij dwukrotnie:
+If you would rather not type in a console, double-click:
 
 ```
 PhotoRename-GUI.cmd
 ```
 
-Na ten plik — albo na otwarte okno — można też **przeciągnąć folder ze zdjęciami lub zaznaczone pliki**.
+You can also **drag a folder of photos, or a selection of files, onto that file** — or onto the open window.
 
-W oknie: wybór folderu, checkboxy podfoldery/filmy, lista gotowych formatów (plus pole na własny), prefiks, sufiks i strefa odniesienia z podpowiadaniem. Środek zajmuje sortowalna tabela podglądu — pole wyboru, stan, stara nazwa, nowa nazwa, strefa, offset, źródło czasu i uwagi. Na dole pasek postępu, przyciski (**Podgląd**, **Zmień nazwy** z potwierdzeniem, **Cofnij z logu**, **Zaznacz wszystkie**) i przełącznik widoku.
+The window has: a folder picker, subfolders/videos checkboxes, a list of ready-made formats (plus a field for your own), a prefix, a suffix and a reference zone with auto-complete. The middle is a sortable preview table — tick box, state, old name, new name, zone, offset, time source and notes. At the bottom there is a progress bar, the buttons (**Preview**, **Rename** with a confirmation, **Undo from log**, **Select all**) and a view switch.
 
-**Tabela wypełnia się sama, gdy wskażesz folder** — przyciskiem, przeciągnięciem na okno albo przeciągnięciem na `PhotoRename-GUI.cmd`. Klikanie „Podgląd" jest potrzebne tylko po zmianie ustawień.
+**The table fills itself as soon as you point to a folder** — with the button, by dropping onto the window, or by dropping onto `PhotoRename-GUI.cmd`. Clicking "Preview" is only needed after changing a setting.
 
-### Co trafia na listę
+### What lands on the list
 
-Przeciągnięcie **folderu** wczytuje jego zawartość. Przeciągnięcie **plików** wczytuje dokładnie te pliki i nic więcej — zaznaczenie trzech zdjęć nie ma powodu otwierać tabeli na tysiąc wierszy. Pole „Folder" pokazuje wtedy podsumowanie w rodzaju `3 wskazanych plikow z D:\Wakacje`; wpisanie czegokolwiek w to pole ręcznie kasuje listę i wraca do zwykłej ścieżki.
+Dropping a **folder** loads its contents. Dropping **files** loads exactly those files and nothing more — selecting three photos is no reason to open a table of a thousand rows. The "Folder" field then shows a summary such as `3 selected files from D:\Holiday`; typing anything into that field by hand clears the list and goes back to a plain path.
 
-Działa to tak samo po przeciągnięciu zaznaczenia na `PhotoRename-GUI.cmd`.
+It works the same way when you drop a selection onto `PhotoRename-GUI.cmd`.
 
-### Zaznaczanie plików do zmiany
+### Picking the files to rename
 
-Pierwsza kolumna tabeli to **pole wyboru**. Po wczytaniu folderu nie jest zaznaczone nic — zmiana nazw to operacja na dysku, więc wymaga wskazania, czego ma dotyczyć. Przycisk **Zaznacz wszystkie** zaznacza wszystko jednym kliknięciem i zamienia się wtedy w **Odznacz wszystkie**. Przy wybieraniu większej liczby plików zaznacz wiersze myszką (Shift, Ctrl) i naciśnij **spację** — przełączy je wszystkie naraz.
+The first column of the table is a **tick box**. After a folder is loaded nothing is ticked — renaming touches the disk, so it has to be told what it applies to. The **Select all** button ticks everything in one click and turns into **Clear all**. When picking a larger number of files, select the rows with the mouse (Shift, Ctrl) and press **space** — that toggles them all at once.
 
-Przycisk **Zmień nazwy** pokazuje w nawiasie liczbę zaznaczonych plików i jest nieaktywny, dopóki nic nie jest zaznaczone. Zaznaczać da się wyłącznie wiersze `do zmiany`; po wykonaniu zmiany pola wyboru gasną do czasu ponownego podglądu.
+The **Rename** button shows the number of ticked files in brackets and stays disabled until something is ticked. Only rows in state `to rename` can be ticked; once the rename is done the tick boxes go dark until the next preview.
 
-**Pliki o wspólnej nazwie bazowej zaznaczają się razem.** Kliknięcie `IMG_1.jpg` zaznacza też `IMG_1.dng`, bo obie te nazwy muszą pozostać takie same — inaczej para przestałaby być parą. Grupy wyznacza silnik i podaje je w wyniku, więc okno niczego tu nie zgaduje.
+**Files sharing a base name are ticked together.** Clicking `IMG_1.jpg` also ticks `IMG_1.dng`, because both names have to stay the same — otherwise the pair would stop being a pair. The groups are worked out by the engine and returned with the result, so the window guesses nothing here.
 
-Zaznaczenie **nie zmienia wyliczonych nazw**. Skanowany jest cały wskazany zbiór, a zawężenie działa dopiero przy samej zmianie nazw (parametr `-Only`). Gdyby zamiast tego zawęzić wejście, kolizje rozstrzygnęłyby się w mniejszym zbiorze: plik, który w podglądzie dostał `_1`, bo ktoś inny zajął czystą nazwę, po zaznaczeniu w pojedynkę dostałby nazwę bez `_1` — czyli inną niż pokazana.
+Ticking **does not change the computed names**. The whole set you pointed at is scanned, and the narrowing only applies to the rename itself (the `-Only` parameter). Narrowing the input instead would settle collisions within a smaller set: a file that got `_1` in the preview because someone else took the clean name would, if ticked on its own, get the name without `_1` — a different name from the one shown.
 
-Na czas skanowania przycisk „Podgląd" zmienia się w **„Przerwij"**. Skoro skanowanie startuje samo, musi być jak je zatrzymać — upuszczenie folderu z 50 tysiącami zdjęć nie powinno wiązać rąk na kilka minut.
+While scanning, the "Preview" button turns into **"Stop"**. Since the scan starts by itself, there has to be a way to stop it — dropping a folder with 50 thousand photos should not tie your hands for several minutes.
 
-Przerwać można **tylko podgląd**, bo on jedynie czyta pliki. Zmiany nazw i cofania nie da się przerwać celowo: log do cofnięcia zapisuje się po zakończeniu, więc przerwanie w połowie zostawiłoby przemianowane pliki bez ścieżki powrotu.
+Only **the preview** can be stopped, because it merely reads files. Renaming and undoing cannot be interrupted on purpose: the undo log is written once the loop finishes, so breaking it halfway would leave renamed files with no way back.
 
-### Kolumna „Stan"
+### The "State" column
 
-Tabela pokazuje **wszystkie** pliki w folderze, nie tylko te do przemianowania:
+The table shows **all** the files in the folder, not just the ones to be renamed:
 
-| Stan | Tło | Znaczenie |
+| State | Background | Meaning |
 |---|---|---|
-| `do zmiany` | brak | nazwa nie zgadza się z EXIF-em, zostanie zmieniona |
-| `bez zmian` | zielone | nazwa już jest poprawna — nic się z nim nie stanie |
-| `pominiety` | żółte | nie da się ustalić nazwy; powód w kolumnie „Uwagi" |
+| `to rename` | none | the name does not match the EXIF, it will be changed |
+| `unchanged` | green | the name is already right — nothing will happen to it |
+| `skipped` | yellow | the name cannot be worked out; the reason is in the "Notes" column |
 
-Dzięki temu otwarcie gotowego folderu daje **potwierdzenie**, że wszystkie pliki się zgadzają, a nie pustą tabelę wyglądającą jak awaria. To zarazem tryb weryfikacji archiwum: jeśli po latach jakiś plik zostanie ręcznie przemianowany albo wrzucony z innego źródła, wyskoczy jako `do zmiany` wśród zielonych.
+So opening a finished folder gives you **confirmation** that every file is right, instead of an empty table that looks like a failure. It doubles as an archive check: if years later some file gets renamed by hand or dropped in from another source, it shows up as `to rename` among the green ones.
 
-Stan jest zwykłą kolumną tekstową, więc daje się sortować kliknięciem nagłówka i działa też, gdy kolorów nie widać. Kolor jest tylko dodatkiem.
+State is an ordinary text column, so it sorts on a header click and works when the colours cannot be seen. The colour is only an extra.
 
-Przełącznik **Pokaż tylko pliki do zmiany** ogranicza widok do tego, co faktycznie zostanie zmienione. Przełączenie nie uruchamia skanowania od nowa — przerysowuje tabelę z zapamiętanego wyniku.
+The **Show only files to rename** switch limits the view to what will actually change. Flipping it does not start a new scan — it redraws the table from the remembered result.
 
-Przełącznik ukrywa tylko wiersze, których i tak nie da się zaznaczyć, więc nie gubi zaznaczenia.
+The switch only hides rows that could not be ticked anyway, so it never loses a selection.
 
-### Podejrzenie zdjęcia
+### Looking at a photo
 
-**Dwuklik na wierszu** otwiera plik w domyślnej przeglądarce zdjęć. Działa dla każdego stanu — także dla pominiętych, co pomaga sprawdzić, czemu narzędzie nie umiało ich nazwać.
+**Double-clicking a row** opens the file in the default photo viewer. It works for any state — including skipped files, which helps when checking why the tool could not name them.
 
-Ścieżka jest rozwiązywana z uwzględnieniem tego, co faktycznie leży na dysku: w podglądzie plik jest jeszcze pod starą nazwą, a po zatwierdzeniu już pod nową. Gdyby plik zniknął (przeniesiony poza narzędziem), pojawi się komunikat z propozycją odświeżenia listy.
+The path is resolved against what is actually on disk: during a preview the file is still under its old name, after a commit it is already under the new one. If the file is gone (moved outside the tool), a message offers to refresh the list.
 
-Skanowanie leci w osobnym runspace, więc okno nie zamarza — przy 2000 plików pasek postępu idzie na bieżąco.
+The scan runs in a separate runspace, so the window does not freeze — with 2000 files the progress bar keeps moving.
 
-Okno nie zawiera żadnej logiki nazewnictwa. Uruchamia `Rename-Photos.ps1` z przełącznikiem `-PassThru` i tylko wyświetla zwrócone obiekty, więc nie ma dwóch kopii silnika, które mogłyby się rozjechać.
+The window holds no naming logic. It runs `Rename-Photos.ps1` with the `-PassThru` switch and only displays the returned objects, so there are no two copies of the engine that could drift apart.
 
 ---
 
-## Szybki start (konsola)
+## Quick start (console)
 
 ```powershell
 cd C:\CLAUDE\PhotoRename
-.\Rename-Photos.ps1 -Path D:\Zdjecia -Recurse
+.\Rename-Photos.ps1 -Path D:\Photos -Recurse
 ```
 
-To tylko **podgląd** — pokazuje tabelę „stara nazwa → nowa nazwa" i niczego nie rusza.
+That is a **preview** only — it shows an "old name → new name" table and touches nothing.
 
-Domyślna nazwa wygląda tak:
+The default name looks like this:
 
 ```
 20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg
-└──── UTC + ms ────┘ └─ czas lokalny ─┘ └── model ──┘
+└──── UTC + ms ────┘ └── local time ─┘ └── model ──┘
 ```
 
-Pierwszy człon to czas UTC — gwarantuje, że sortowanie po nazwie jest zgodne z chronologią, także gdy zdjęcia pochodzą z kilku stref czasowych. Drugi to czas lokalny miejsca, w którym zdjęcie powstało. Offsetu nie ma w nazwie, bo jest różnicą tych dwóch. Szczegóły i alternatywy: [Format nazwy](#format-nazwy) oraz [Wycieczka przez kilka stref](#wycieczka-przez-kilka-stref-kolejność-chronologiczna).
+The first part is UTC time — it guarantees that sorting by name matches chronology, even when the photos come from several time zones. The second is the local time of the place where the photo was taken. The offset is not in the name, because it is the difference between those two. Details and alternatives: [Name format](#name-format) and [A trip across several zones](#a-trip-across-several-zones-chronological-order).
 
-Krótkie nazwy z samym czasem lokalnym: `-Format 'yyyyMMdd_HHmmss'`.
+Short names with local time only: `-Format 'yyyyMMdd_HHmmss'`.
 
-Gdy wynik wygląda dobrze:
+When the result looks right:
 
 ```powershell
-.\Rename-Photos.ps1 -Path D:\Zdjecia -Recurse -Commit
+.\Rename-Photos.ps1 -Path D:\Photos -Recurse -Commit
 ```
 
-Zapisze się log, którym można cofnąć całą operację:
+A log is written, and the whole operation can be undone with it:
 
 ```powershell
 .\Rename-Photos.ps1 -Undo rename-log-20260907-101500.csv
 ```
 
-Logi lądują w podfolderze **`logs\`**, a przy cofaniu wystarczy sama nazwa pliku — skrypt szuka go w `logs\`, a potem obok siebie (dla starszego układu). Pełna ścieżka też działa, a `-LogPath` pozwala wskazać własną.
+Logs land in the **`logs\`** subfolder, and undoing needs only the file name — the script looks for it in `logs\`, then next to itself (for the older layout). A full path works too, and `-LogPath` lets you name your own.
 
-### Gdy PowerShell odmawia uruchomienia skryptu
+### When PowerShell refuses to run the script
 
 > `Rename-Photos.ps1 cannot be loaded because running scripts is disabled on this system`
 
-Świeży Windows ma politykę wykonywania skryptów ustawioną na `Restricted`. Dwie drogi:
+A fresh Windows has its script execution policy set to `Restricted`. Two ways out:
 
-**A. Launcher — nie zmienia żadnych ustawień systemu.** Użyj `Zmien-Nazwy.cmd` zamiast `.ps1`, z tymi samymi parametrami:
+**A. The launcher — changes no system setting.** Use `Zmien-Nazwy.cmd` instead of the `.ps1`, with the same parameters:
 
 ```
-Zmien-Nazwy.cmd -Path D:\Zdjecia -Recurse
-Zmien-Nazwy.cmd -Path D:\Zdjecia -Recurse -Commit
+Zmien-Nazwy.cmd -Path D:\Photos -Recurse
+Zmien-Nazwy.cmd -Path D:\Photos -Recurse -Commit
 ```
 
-**B. Zezwól na własne skrypty raz na zawsze.** Nie wymaga uprawnień administratora:
+**B. Allow your own scripts once and for all.** Needs no administrator rights:
 
 ```powershell
 Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```
 
-`RemoteSigned` przepuszcza skrypty utworzone lokalnie, a od pobranych z internetu nadal wymaga podpisu — czyli to najmniejsze potrzebne poluzowanie. Sprawdzenie stanu: `Get-ExecutionPolicy -List`.
+`RemoteSigned` lets locally created scripts through and still demands a signature from anything downloaded, which is the smallest loosening that does the job. To check the state: `Get-ExecutionPolicy -List`.
 
-Jeśli chcesz odblokować tylko na czas jednego okna PowerShella: `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
+To unblock only for the lifetime of one PowerShell window: `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
 
-Uwaga: jeśli skopiujesz folder z internetu albo z maila, pliki dostaną znacznik strefy i `RemoteSigned` je zablokuje. Wtedy albo użyj launchera, albo zdejmij znacznik: `Get-ChildItem C:\CLAUDE\PhotoRename -Recurse | Unblock-File`.
+Note: if you copy the folder from the internet or from an e-mail, the files get a zone marker and `RemoteSigned` will block them. Then either use the launcher, or take the marker off: `Get-ChildItem C:\CLAUDE\PhotoRename -Recurse | Unblock-File`.
 
-### Ścieżka z końcowym backslashem
+### A path with a trailing backslash
 
 > `Test-Path : Illegal characters in path.`
 
-Ścieżka w cudzysłowach kończąca się backslashem — `-Path 'D:\Zdjecia\'` — to znana pułapka Windowsa: końcowy `\` eskejpuje cudzysłów, więc odbiorca sklei argumenty w jeden. Launcher i skrypt to teraz rozpoznają i naprawiają, ale najprościej po prostu nie pisać końcowego backslasha:
+A quoted path ending in a backslash — `-Path 'D:\Photos\'` — is a well-known Windows trap: the trailing `\` escapes the quotation mark, so the receiving side glues the arguments into one. The launcher and the script now spot and repair that, but the simplest thing is not to write the trailing backslash at all:
 
 ```powershell
-.\Zmien-Nazwy.cmd -Path 'D:\Zdjecia' -Recurse
+.\Zmien-Nazwy.cmd -Path 'D:\Photos' -Recurse
 ```
 
-(Tab w PowerShellu przy dopełnianiu nazwy folderu dokłada ten backslash sam — warto go skasować.)
+(Tab completion of a folder name in PowerShell adds that backslash by itself — it is worth deleting.)
 
 ---
 
-## Na czym polega problem ze strefami
+## What the time zone problem actually is
 
-Telefon zapisuje w zdjęciu **wskazanie swojego zegara** (`DateTimeOriginal`) — czyli czas lokalny tej strefy, na którą zegar był ustawiony. Jeśli poleciałeś do Tokio, a telefon miał wyłączone automatyczne ustawianie strefy, zdjęcie z Tokio ma w EXIF-ie godzinę warszawską. Zwykłe narzędzia do zmiany nazw wpiszą tę błędną godzinę do nazwy pliku.
+A phone records **the reading of its own clock** in the photo (`DateTimeOriginal`) — that is, the local time of whichever zone the clock was set to. If you flew to Tokyo with automatic time zone switched off, a photo from Tokyo carries a Warsaw hour in its EXIF. Ordinary renaming tools write that wrong hour into the file name.
 
-To narzędzie robi inaczej:
+This tool does it differently:
 
-1. **Ustala moment wykonania w UTC** — z `DateTimeOriginal` minus przesunięcie zegara aparatu (tag `OffsetTimeOriginal`, a gdy go nie ma, z różnicy między `DateTimeOriginal` a czasem GPS).
-2. **Ustala strefę z współrzędnych** — sprawdza, w którym wielokącie granic stref czasowych leży punkt, i dostaje nazwę IANA, np. `Asia/Tokyo`.
-3. **Przelicza UTC na czas lokalny tej strefy** — z uwzględnieniem czasu letniego obowiązującego w tym konkretnym dniu.
+1. **It establishes the moment in UTC** — from `DateTimeOriginal` minus the camera clock offset (the `OffsetTimeOriginal` tag, or, when it is missing, from the difference between `DateTimeOriginal` and GPS time).
+2. **It establishes the zone from the coordinates** — it checks which time zone boundary polygon the point falls in, and gets an IANA name, e.g. `Asia/Tokyo`.
+3. **It converts UTC into the local time of that zone** — taking into account the daylight saving rules in force on that particular day.
 
-Przykład: zdjęcie z Tokio, zegar telefonu na czasie warszawskim (`14:32:05 +02:00`) → UTC `12:32:05` → Tokio to `+09:00` → nazwa **`20260715_123205000Z-20260715_213205-Pixel_10_Pro.jpg`**, czyli `21:32:05` czasu tokijskiego.
+An example: a photo from Tokyo, phone clock on Warsaw time (`14:32:05 +02:00`) → UTC `12:32:05` → Tokyo is `+09:00` → the name **`20260715_123205000Z-20260715_213205-Pixel_10_Pro.jpg`**, that is `21:32:05` Tokyo time.
 
-### Dlaczego czas GPS nie jest brany bezpośrednio
+### Why GPS time is not taken directly
 
-`GPSDateStamp` / `GPSTimeStamp` to czas **ostatniego namiaru satelitarnego**, który może być o kilka sekund lub minut starszy niż samo zdjęcie. Dokładny czas migawki jest w `DateTimeOriginal`. Dlatego czas GPS służy tylko do wyliczenia, na jakie przesunięcie UTC był ustawiony zegar aparatu (zaokrąglone do 15 minut — wszystkie strefy świata są wielokrotnością 15 minut), a sekundy bierzemy z `DateTimeOriginal`.
+`GPSDateStamp` / `GPSTimeStamp` is the time of the **last satellite fix**, which may be seconds or minutes older than the photo itself. The exact shutter time is in `DateTimeOriginal`. So GPS time serves only to work out which UTC offset the camera clock was set to (rounded to 15 minutes — every zone in the world is a multiple of 15 minutes), and the seconds come from `DateTimeOriginal`.
 
 ---
 
-## Wycieczka przez kilka stref: kolejność chronologiczna
+## A trip across several zones: chronological order
 
-Jeśli w folderze są zdjęcia z dwóch stref czasowych, **nazwy z czasem lokalnym miejsca nie posortują się chronologicznie**. To nie usterka, a nieunikniona konsekwencja: przy przejściu z Grecji (`Europe/Athens`, UTC+3) do Albanii (`Europe/Tirane`, UTC+2) czas lokalny cofa się o godzinę, więc zdjęcie zrobione później dostaje nazwę wcześniejszą.
+If a folder holds photos from two time zones, **names carrying the local time of the place will not sort chronologically**. That is not a defect but an unavoidable consequence: crossing from Greece (`Europe/Athens`, UTC+3) into Albania (`Europe/Tirane`, UTC+2) turns the local clock back an hour, so a photo taken later gets an earlier name.
 
-Ta sama chwila, 12:00 UTC, to 15:00 w Grecji i 14:00 w Albanii.
+The same instant, 12:00 UTC, is 15:00 in Greece and 14:00 in Albania.
 
-Są trzy wyjścia. Pierwsze daje jedno i drugie naraz i jest zalecane.
+There are three ways out. The first gives you both at once and is the recommended one.
 
-### A. Czas UTC na początku nazwy — znacznik `%u` (domyślne)
+### A. UTC time at the front of the name — the `%u` marker (default)
 
-To jest domyślny format, więc nie trzeba nic podawać:
+This is the default format, so there is nothing to pass:
 
 ```powershell
-.\Rename-Photos.ps1 -Path D:\Wycieczka -Recurse
+.\Rename-Photos.ps1 -Path D:\Trip -Recurse
 ```
 
 ```
 20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg
-└──── UTC + ms ────┘ └─ czas lokalny ─┘ └── model ──┘
+└──── UTC + ms ────┘ └── local time ─┘ └── model ──┘
 ```
 
-Pierwszy człon to UTC z milisekundami — jedna globalna oś czasu, bez skoków na granicach stref i bez cofania przy zmianie czasu. Sortowanie po nazwie jest **tożsame** z porządkiem chronologicznym, zawsze. Drugi człon niesie czas lokalny miejsca wykonania, trzeci — model urządzenia.
+The first part is UTC with milliseconds — one global time axis, with no jumps at zone boundaries and no going backwards when the clocks change. Sorting by name is **identical** to chronological order, always. The second part carries the local time of the place, the third the device model.
 
-Offsetu w nazwie nie ma, bo byłby redundantny: skoro widzisz UTC i czas lokalny, offset jest ich różnicą. Gdybyś jednak chciał go wprost, dodaj `%z`: `-Format '%u-yyyyMMdd_HHmmss(%z)'` → `...070725(+0300)`. Nawiasy warto zachować — bez nich ujemny offset (`-0200`) zlewa się z myślnikiem separatora.
+The offset is not in the name because it would be redundant: once you see UTC and local time, the offset is their difference. If you do want it spelled out, add `%z`: `-Format '%u-yyyyMMdd_HHmmss(%z)'` → `...070725(+0300)`. Keep the brackets — without them a negative offset (`-0200`) blends into the separating dash.
 
-Zalety, których nie mają dwa pozostałe warianty:
+Advantages the other two variants do not have:
 
-- **prawdziwy czas lokalny miejsca** zostaje w nazwie — nic nie jest przeliczane na obcą strefę
-- **stabilne** — nazwa zależy tylko od EXIF-u, więc dosypanie zdjęć niczego nie przenumeruje, a ponowne uruchomienie nie zmienia nic
-- **milisekundy usuwają kolizje** — żadnych sufiksów `_1` przy seriach zdjęć
+- **the true local time of the place** stays in the name — nothing is converted into a foreign zone
+- **stable** — the name depends only on the EXIF, so adding photos renumbers nothing and a second run changes nothing
+- **milliseconds remove collisions** — no `_1` suffixes on burst shots
 
-Cena to długość nazwy (52 znaki dla Pixela) i dwa podobne stemple obok siebie — dlatego pierwszy kończy się literą `Z`, żeby było widać, który jest który.
+The price is the length of the name (52 characters for a Pixel) and two similar stamps side by side — which is why the first one ends in the letter `Z`, so you can see which is which.
 
-Sprawdzone na 380 zdjęciach z wycieczki Grecja–Albania: 0 miejsc łamiących chronologię (było 6) i 0 sufiksów kolizyjnych (było 48).
+Checked on 380 photos from a Greece–Albania trip: 0 places breaking chronology (there were 6) and 0 collision suffixes (there were 48).
 
-Pierwszy człon liczy się z EXIF-u jako `DateTimeOriginal` − `OffsetTimeOriginal` + `SubSecTimeOriginal`, więc działa niezależnie od obecnej nazwy pliku i od producenta aparatu. Na plikach z Pixela odtwarza dokładnie stempel, który telefon wpisał w oryginalną nazwę `PXL_...` (Pixel nazywa pliki czasem UTC) — zweryfikowane na 380 z 380 plików co do milisekundy.
+The first part is computed from the EXIF as `DateTimeOriginal` − `OffsetTimeOriginal` + `SubSecTimeOriginal`, so it works regardless of the current file name and of the camera maker. On Pixel files it reproduces exactly the stamp the phone wrote into the original `PXL_...` name (a Pixel names files with UTC time) — verified on 380 of 380 files to the millisecond.
 
-**Zdjęcia, których nie da się umieścić na osi UTC** (brak GPS-u i brak tagu `OffsetTimeOriginal`) są przy `%u` pomijane i wypisane w sekcji „Pominiete" — bo pierwszy człon musiałby kłamać. Bez `%u` są nazywane normalnie, z `DateTimeOriginal` wprost.
+**Photos that cannot be placed on the UTC axis** (no GPS and no `OffsetTimeOriginal` tag) are skipped under `%u` and listed in the "Skipped" section — because the first part would have to lie. Without `%u` they are named normally, straight from `DateTimeOriginal`.
 
-### B. Jedna strefa odniesienia — `-ReferenceZone`
+### B. One reference zone — `-ReferenceZone`
 
-Wszystkie nazwy w jednej strefie, np. tej, w której wycieczka się zaczęła. Człon UTC jest tu niepotrzebny — strefa odniesienia sama zapewnia kolejność — więc format skracamy:
+Every name in one zone, for instance the one the trip started in. The UTC part is not needed here — the reference zone guarantees the order by itself — so the format gets shorter:
 
 ```powershell
-.\Rename-Photos.ps1 -Path D:\Wycieczka -Recurse -Format 'yyyyMMdd_HHmmss' -ReferenceZone 'Europe/Athens'
+.\Rename-Photos.ps1 -Path D:\Trip -Recurse -Format 'yyyyMMdd_HHmmss' -ReferenceZone 'Europe/Athens'
 ```
 
-| Plik | Miejsce | Nazwa |
+| File | Place | Name |
 |---|---|---|
-| 09:40 UTC | Grecja | `20260819_124000.jpg` |
+| 09:40 UTC | Greece | `20260819_124000.jpg` |
 | 10:00 UTC | Albania | `20260819_130000.jpg` |
 | 10:20 UTC | Albania | `20260819_132000.jpg` |
 
-Kolejność zawsze poprawna, bez kolizji nazw, i **stabilna** — dosypanie zdjęć później niczego nie przenumeruje. Kolumna „Miejsce" w raporcie nadal pokazuje, gdzie zdjęcie faktycznie powstało, a `-Inspect` wypisuje obie strefy.
+The order is always right, there are no name collisions, and it is **stable** — adding photos later renumbers nothing. The "Place" column in the report still shows where the photo was actually taken, and `-Inspect` prints both zones.
 
-Cenę widać w nazwie albańskiego zdjęcia: `13:00` to czas ateński, na miejscu było `12:00`. Przy Grecji i Albanii rozjazd to godzina — w praktyce niewiele.
+The price is visible in the name of the Albanian photo: `13:00` is Athens time, on the spot it was `12:00`. Between Greece and Albania the drift is an hour — in practice, not much.
 
-Sensowne strefy odniesienia: ta, gdzie wycieczka się zaczęła, albo Twoja domowa (`Europe/Warsaw`). Zdjęcia bez GPS-u, ale z tagiem `OffsetTimeOriginal`, też są przeliczane, więc cały folder wychodzi spójny.
+Sensible reference zones: the one the trip started in, or your home one (`Europe/Warsaw`). Photos with no GPS but with an `OffsetTimeOriginal` tag are converted as well, so the whole folder comes out consistent.
 
-### C. Numer porządkowy — `-Sequence`
+### C. A sequence number — `-Sequence`
 
-Zachowuje czas lokalny miejsca, a kolejność wymusza numerem nadanym według czasu UTC. Człon UTC jest tu zbędny, więc format skracamy:
+Keeps the local time of the place and forces the order with a number assigned by UTC time. The UTC part is superfluous here, so the format gets shorter:
 
 ```powershell
-.\Rename-Photos.ps1 -Path D:\Wycieczka -Recurse -Format 'yyyyMMdd_HHmmss' -Sequence
+.\Rename-Photos.ps1 -Path D:\Trip -Recurse -Format 'yyyyMMdd_HHmmss' -Sequence
 ```
 
-| Plik | Miejsce | Nazwa |
+| File | Place | Name |
 |---|---|---|
-| 09:40 UTC | Grecja | `0006_20260819_124000.jpg` |
+| 09:40 UTC | Greece | `0006_20260819_124000.jpg` |
 | 10:00 UTC | Albania | `0007_20260819_120000.jpg` |
 | 10:20 UTC | Albania | `0008_20260819_122000.jpg` |
 
-Nazwa mówi prawdę o czasie lokalnym i sortuje się chronologicznie. Numeracja usuwa też kolizje nazw.
+The name tells the truth about local time and sorts chronologically. The numbering also removes name collisions.
 
-Minus: numeracja jest liczona dla przetwarzanego zbioru, więc **dosypanie zdjęć i ponowne uruchomienie przenumeruje wszystko od nowa**. Do zamkniętego folderu z wycieczki nadaje się dobrze, do rosnącej biblioteki nie. Skrypt ostrzega o tym przy każdym użyciu.
+The downside: the numbering is computed for the set being processed, so **adding photos and running again renumbers everything from scratch**. It suits a closed folder from one trip well, a growing library not at all. The script warns about it on every use.
 
-Szerokość numeru to liczba cyfr potrzebna dla zbioru, minimum 4.
+The width of the number is however many digits the set needs, minimum 4.
 
-### Którego użyć
+### Which one to use
 
-**A** (`%u`) — format domyślny. Jedyny, który daje i prawdziwy czas lokalny, i chronologię, i stabilność. Bierz go, chyba że długie nazwy Ci przeszkadzają.
+**A** (`%u`) — the default format. The only one that gives you the true local time, chronology and stability at once. Take it unless long names bother you.
 
-**B** (`-ReferenceZone`, razem z `-Format 'yyyyMMdd_HHmmss'`) — gdy chcesz krótkie, czyste nazwy z jedną datą i godziną, i akceptujesz, że część zdjęć pokaże godzinę z obcej strefy. Wybierz strefę, w której masz najwięcej zdjęć — wtedy najmniej plików zmieni nazwę.
+**B** (`-ReferenceZone`, together with `-Format 'yyyyMMdd_HHmmss'`) — when you want short, clean names with a single date and time, and accept that some photos will show an hour from a foreign zone. Pick the zone most of your photos are in — then the fewest files change name.
 
-**C** (`-Sequence`) — dziś już rzadko potrzebny; `%u` robi to samo, tylko bez przenumerowywania. Ma sens, jeśli zależy Ci na krótkim numerze zamiast pełnego stempla UTC, a folder jest zamknięty.
+**C** (`-Sequence`) — rarely needed these days; `%u` does the same without the renumbering. It makes sense if you prefer a short number to a full UTC stamp and the folder is closed.
 
-Łączenie ich nie ma sensu — każdy sam zapewnia kolejność.
+Combining them makes no sense — each one guarantees the order on its own.
 
 ---
 
-## Obsługiwane pliki
+## Supported files
 
-| Format | Skąd czas | Skąd współrzędne | Skąd model |
+| Format | Time from | Coordinates from | Model from |
 |---|---|---|---|
-| JPG / JPEG | EXIF | EXIF GPS | tag `Model` |
-| HEIC / HEIF | EXIF w kontenerze ISO-BMFF | EXIF GPS | tag `Model` |
-| DNG / TIF / TIFF | EXIF | EXIF GPS | tag `Model` |
-| MP4 / MOV / 3GP (`-IncludeVideo`) | atom `mvhd` (czas UTC) | atom `©xyz` (ISO 6709) | atomy `meta`, `©mod`, `smta/mdln` |
+| JPG / JPEG | EXIF | EXIF GPS | `Model` tag |
+| HEIC / HEIF | EXIF in an ISO-BMFF container | EXIF GPS | `Model` tag |
+| DNG / TIF / TIFF | EXIF | EXIF GPS | `Model` tag |
+| MP4 / MOV / 3GP (`-IncludeVideo`) | `mvhd` atom (UTC time) | `©xyz` atom (ISO 6709) | `meta`, `©mod`, `smta/mdln` atoms |
 
-Pixel 10 Pro domyślnie zapisuje JPEG z tagiem `OffsetTimeOriginal` i pełnym GPS-em, czyli najlepszy możliwy przypadek. Zdjęcia ruchome (motion photos) są w tym telefonie jednym plikiem JPEG, więc nie ma osobnych plików `.MP4` do dowiązania.
+A Pixel 10 Pro writes JPEG with an `OffsetTimeOriginal` tag and full GPS by default, which is the best possible case. Motion photos are a single JPEG file on that phone, so there are no separate `.MP4` files to tie together.
 
-Filmy są domyślnie **pominięte** — dodaj `-IncludeVideo`. Film bez współrzędnych GPS zostaje pominięty, bo `mvhd` podaje czas UTC i bez lokalizacji nie wiadomo, jaki czas lokalny zastosować. Nazwa urządzenia jest czytana z atomów kontenera — szczegóły w sekcji [Model aparatu w nazwie](#model-aparatu-w-nazwie).
+Videos are **skipped** by default — add `-IncludeVideo`. A video with no GPS coordinates is skipped, because `mvhd` gives UTC time and without a location there is no telling which local time applies. The device name is read from the container atoms — details in [The camera model in the name](#the-camera-model-in-the-name).
 
 ---
 
-## Gdy w pliku brakuje danych
+## When the file is missing data
 
-Tryb `Auto` (domyślny) schodzi po kolei:
+`Auto` mode (the default) walks down this ladder:
 
-| Sytuacja | Co robi | Etykieta w kolumnie „Zrodlo" |
+| Situation | What it does | Label in the "Source" column |
 |---|---|---|
-| są współrzędne + przesunięcie zegara | strefa z GPS, przeliczenie na czas lokalny | `GPS-zone/OffsetTimeOriginal` |
-| są współrzędne, brak tagu przesunięcia, jest czas GPS | przesunięcie wyliczone z różnicy | `GPS-zone/DateTimeOriginal-GPS` |
-| są współrzędne, nic więcej | przyjmuje, że zegar był już w tej strefie (z uwagą w raporcie) | `GPS-zone` |
-| brak współrzędnych, jest `OffsetTimeOriginal` | czas z zegara aparatu bez zmian | `ExifOffset` |
-| brak jednego i drugiego | `DateTimeOriginal` dosłownie | `LocalAsIs` |
-| brak daty wykonania | plik pominięty, wypisany w sekcji „Pominiete" | — |
+| coordinates + clock offset | zone from GPS, converted to local time | `GPS-zone/OffsetTimeOriginal` |
+| coordinates, no offset tag, GPS time present | offset computed from the difference | `GPS-zone/DateTimeOriginal-GPS` |
+| coordinates, nothing else | assumes the clock was already in that zone (with a note in the report) | `GPS-zone` |
+| no coordinates, `OffsetTimeOriginal` present | camera clock time unchanged | `ExifOffset` |
+| neither of the two | `DateTimeOriginal` literally | `LocalAsIs` |
+| no capture date | file skipped, listed in the "Skipped" section | — |
 
-Każdy przypadek inny niż pierwszy jest wypisywany w sekcji **Uwagi**, więc widać, czego narzędzie nie było pewne.
+Every case but the first is listed in the **Notes** section, so you can see what the tool was unsure about.
 
-Żeby przetworzyć tylko zdjęcia, w których strefa naprawdę wynika z GPS-u, i pominąć resztę:
+To process only the photos whose zone really follows from GPS, and skip the rest:
 
 ```powershell
-.\Rename-Photos.ps1 -Path D:\Zdjecia -Recurse -TimeSource Gps
+.\Rename-Photos.ps1 -Path D:\Photos -Recurse -TimeSource Gps
 ```
 
 ---
 
-## Sprawdzanie pojedynczego pliku
+## Checking a single file
 
 ```powershell
-.\Rename-Photos.ps1 -Path D:\Zdjecia\PXL_20260715_123205123.jpg -Inspect
+.\Rename-Photos.ps1 -Path D:\Photos\PXL_20260715_123205123.jpg -Inspect
 ```
 
 ```
   format         : JPEG
-  aparat         : Google Pixel 10 Pro
-  wspolrzedne    : 35.676200, 139.650300
-  strefa z GPS   : Asia/Tokyo
-  zegar aparatu  : UTC+02:00
-  czas lokalny   : 2026-07-15 21:32:05 +09:00
-  zrodlo czasu   : GPS-zone/OffsetTimeOriginal
-  nowa nazwa     : 20260715_213205.jpg
-  uwaga          : zegar aparatu byl na +02:00, a miejsce ma +09:00
+  camera         : Google Pixel 10 Pro
+  coordinates    : 35.676200, 139.650300
+  zone from GPS  : Asia/Tokyo
+  camera clock   : UTC+02:00
+  local time     : 2026-07-15 21:32:05 +09:00
+  time source    : GPS-zone/OffsetTimeOriginal
+  new name       : 20260715_213205.jpg
+  note           : camera clock was on +02:00, the location is on +09:00
 ```
 
 ---
 
-## Format nazwy
+## Name format
 
-Domyślnie `%u-yyyyMMdd_HHmmss-%m` → `20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg`
+By default `%u-yyyyMMdd_HHmmss-%m` → `20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg`
 
-Krócej, samym czasem lokalnym → `-Format 'yyyyMMdd_HHmmss'` → `20260819_150007.jpg`
+Shorter, local time only → `-Format 'yyyyMMdd_HHmmss'` → `20260819_150007.jpg`
 
-### Model aparatu w nazwie
+### The camera model in the name
 
-Ostatni człon domyślnej nazwy to znacznik `%m` — tag `Model` z EXIF-u, ze spacjami zamienionymi na podkreślnik, żeby myślnik pozostał wyłącznie separatorem członów:
+The last part of the default name is the `%m` marker — the `Model` tag from the EXIF, with spaces turned into underscores so that the dash stays purely a separator of parts:
 
-| `Model` w EXIF | W nazwie |
+| `Model` in EXIF | In the name |
 |---|---|
 | `Pixel 10 Pro` | `Pixel_10_Pro` |
 | `Canon EOS 5D Mark IV` | `Canon_EOS_5D_Mark_IV` |
 | `ILCE-7M3` | `ILCE-7M3` |
 
-Znaki zabronione w nazwach plików są usuwane. Gdy w pliku nie ma nazwy urządzenia, znacznik znika **razem z poprzedzającym separatorem**, więc nazwa nie kończy się wiszącym myślnikiem: `20260715_123205000Z-20260715_213205.mp4`.
+Characters forbidden in file names are stripped. When the file holds no device name, the marker disappears **together with the separator before it**, so the name does not end in a dangling dash: `20260715_123205000Z-20260715_213205.mp4`.
 
-**W filmach model nie leży w EXIF-ie**, bo mp4 go nie ma. Narzędzie przegląda więc cztery miejsca w kontenerze, w tej kolejności:
+**In videos the model is not in the EXIF**, because mp4 has none. So the tool looks in four places in the container, in this order:
 
-| Źródło | Kto tak zapisuje | Przykład |
+| Source | Who writes it that way | Example |
 |---|---|---|
-| `moov/udta/©mod` | standard QuickTime | `iPhone 15 Pro` |
+| `moov/udta/©mod` | the QuickTime standard | `iPhone 15 Pro` |
 | `moov/udta/smta/mdln` | Samsung | `SM-A546B` |
-| `moov/udta/meta` → klucz `com.android.model` | Android, w tym Pixel | `Pixel 10 Pro` |
-| `moov/meta` → klucz `com.apple.quicktime.model` | iOS | `iPhone 15 Pro` |
+| `moov/udta/meta` → key `com.android.model` | Android, Pixel included | `Pixel 10 Pro` |
+| `moov/meta` → key `com.apple.quicktime.model` | iOS | `iPhone 15 Pro` |
 
-Dwa ostatnie to lista `keys` z nazwami kluczy i lista `ilst` z wartościami, powiązane numerem porządkowym. Brane są klucze kończące się na `.model` (oraz `.make`/`.manufacturer` dla producenta), więc działa to też dla producentów, których nie widziałem na oczy.
+The last two are a `keys` list of key names and an `ilst` list of values, linked by an index. Keys ending in `.model` are taken (and `.make`/`.manufacturer` for the maker), so it works for manufacturers I have never laid eyes on as well.
 
-Dzięki temu film i zdjęcie z tego samego telefonu dostają **ten sam człon nazwy** — Pixel `Pixel_10_Pro`, Samsung `SM-A546B`. Pole `auth` w plikach Samsunga zawiera co prawda ładniejsze `Galaxy A54 5G`, ale jest to pole autora, które w innych plikach może zawierać cokolwiek, więc nie jest używane.
+Thanks to that, a video and a photo from the same phone get **the same part of the name** — Pixel `Pixel_10_Pro`, Samsung `SM-A546B`. The `auth` field in Samsung files does hold a prettier `Galaxy A54 5G`, but it is an author field that in other files may hold anything, so it is not used.
 
-Bez modelu w nazwie: `-Format '%u-yyyyMMdd_HHmmss'`.
+Without the model in the name: `-Format '%u-yyyyMMdd_HHmmss'`.
 
-### Stały prefiks lub sufiks
+### A fixed prefix or suffix
 
-Niezależnie od formatu można dokleić własny tekst:
+Whatever the format, you can glue your own text on:
 
 ```powershell
-# 20260819_040725644Z-20260819_070725-Pixel_10_Pro-Grecja.jpg
-.\Rename-Photos.ps1 -Path D:\Zdjecia -Recurse -Suffix '-Grecja'
+# 20260819_040725644Z-20260819_070725-Pixel_10_Pro-Greece.jpg
+.\Rename-Photos.ps1 -Path D:\Photos -Recurse -Suffix '-Greece'
 
-# Wakacje-20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg
-.\Rename-Photos.ps1 -Path D:\Zdjecia -Recurse -Prefix 'Wakacje-'
+# Holiday-20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg
+.\Rename-Photos.ps1 -Path D:\Photos -Recurse -Prefix 'Holiday-'
 ```
 
-Separator (`-` czy `_`) wpisujesz sam — tekst jest wstawiany dosłownie.
+You type the separator (`-` or `_`) yourself — the text is inserted literally.
 
-**Nie wpisuj takiego tekstu do `-Format`.** W formacie daty litery są specyfikatorami, więc `-Format 'yyyyMMdd_HHmmss_FOTO'` dałoby `20260819_150007_OTO` (`F` to części sekundy), a `_DATA` zgubiłoby `t` (oznaczenie AM/PM). `-Prefix` i `-Suffix` są doklejane już po sformatowaniu daty, więc dowolny tekst przechodzi bez zmian. Znaki zabronione w nazwach plików (`\ / : * ? " < > |`) są odrzucane od razu z komunikatem.
+**Do not put such text into `-Format`.** In a date format the letters are specifiers, so `-Format 'yyyyMMdd_HHmmss_FOTO'` would give `20260819_150007_OTO` (`F` means fractions of a second), and `_DATA` would lose the `t` (the AM/PM marker). `-Prefix` and `-Suffix` are glued on after the date has been formatted, so any text passes through untouched. Characters forbidden in file names (`\ / : * ? " < > |`) are rejected straight away with a message.
 
-Przy kolizji licznik trafia na sam koniec, po sufiksie — choć przy domyślnym formacie kolizje nie występują, bo milisekundy w członie UTC czynią nazwę unikalną.
+On a collision the counter goes right at the end, after the suffix — though with the default format collisions do not happen, because the milliseconds in the UTC part make the name unique.
 
-### Własny format daty
+### Your own date format
 
-`-Format` przyjmuje [format daty .NET](https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings) plus dwa własne znaczniki:
+`-Format` takes a [.NET date format](https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings) plus four markers of its own:
 
-| Znacznik | Znaczenie | Przykład |
+| Marker | Meaning | Example |
 |---|---|---|
-| `%u` | czas UTC z milisekundami i literą `Z` | `20260819_040725644Z` |
-| `%m` | model urządzenia (EXIF, a w filmach atomy kontenera) | `Pixel_10_Pro` |
-| `%z` | przesunięcie strefy | `+0900` |
-| `%Z` | nazwa strefy IANA (`/` zamienione na `-`) | `Asia-Tokyo` |
+| `%u` | UTC time with milliseconds and the letter `Z` | `20260819_040725644Z` |
+| `%m` | device model (EXIF, or container atoms in videos) | `Pixel_10_Pro` |
+| `%z` | zone offset | `+0900` |
+| `%Z` | IANA zone name (`/` turned into `-`) | `Asia-Tokyo` |
 
-Sam format opisuje czas lokalny; `%u` jest jedynym sposobem na nazwy sortujące się chronologicznie przy zdjęciach z kilku stref — patrz sekcja o wycieczce wyżej.
+The format itself describes local time; `%u` is the only way to get names that sort chronologically when photos come from several zones — see the section on the trip above.
 
 ```powershell
 # 20260715_213205_+0900_Asia-Tokyo.jpg
@@ -385,128 +387,130 @@ Sam format opisuje czas lokalny; `%u` jest jedynym sposobem na nazwy sortujące 
 # 2026-07-15_21-32-05.jpg
 -Format 'yyyy-MM-dd_HH-mm-ss'
 
-# z subsekundami z tagu SubSecTimeOriginal: 20260715_213205_123.jpg
+# with sub-seconds from the SubSecTimeOriginal tag: 20260715_213205_123.jpg
 -Format 'yyyyMMdd_HHmmss_fff'
 
-# z prefiksem
+# with a prefix
 -Format 'IMG_yyyyMMdd_HHmmss'
 ```
 
 ---
 
-## Zachowanie przy zmianie nazw
+## How renaming behaves
 
-- **Nic bez `-Commit`.** Domyślnie tylko podgląd.
-- **Nigdy nie nadpisuje.** Gdy nazwa jest zajęta, dopisuje `_1`, `_2`, …
-- **Pliki parami dostają tę samą nazwę.** `IMG_1.dng` + `IMG_1.jpg` → `20260715_213205.dng` + `20260715_213205.jpg`. Dotyczy też plików `.xmp` i `.aae`. Wyłącznik: `-NoGroupSidecars`. Zdjęcia i filmy nie są ze sobą łączone.
-- **Rozpoznaje zamianę i łańcuchy.** Jeśli plik A ma dostać nazwę pliku B, a B nazwę A, robi to przez nazwę tymczasową. Cofanie też.
-- **Można uruchamiać wielokrotnie.** Pliki już poprawnie nazwane są zliczane jako „Nazwa poprawna od razu" i nie są ruszane.
-- **Zmienia tylko nazwy.** Nie przenosi plików między folderami i nie modyfikuje ich zawartości ani EXIF-u.
-
----
-
-## Wydajność
-
-Około **8 ms na plik** (2000 plików ≈ 16 s). Dominuje koszt otwarcia pliku i skanowania przez antywirusa — wyszukanie strefy z geometrii zajmuje 0,1–0,3 ms. Start skryptu to ok. 0,2 s.
+- **Nothing without `-Commit`.** A preview by default.
+- **It never overwrites.** When a name is taken, it appends `_1`, `_2`, …
+- **Paired files get the same name.** `IMG_1.dng` + `IMG_1.jpg` → `20260715_213205.dng` + `20260715_213205.jpg`. This covers `.xmp` and `.aae` files too. Switch it off with `-NoGroupSidecars`. Photos and videos are never tied together.
+- **It recognises swaps and chains.** If file A is to take file B's name and B is to take A's, it goes through a temporary name. So does the undo.
+- **It can be run repeatedly.** Files already named correctly are counted as "Already correct" and left alone.
+- **It changes names only.** It does not move files between folders and does not modify their contents or EXIF.
 
 ---
 
-## Co jest w folderze
+## Performance
 
-| Plik | Rola |
+About **8 ms per file** (2000 files ≈ 16 s). The cost is dominated by opening the file and the antivirus scanning it — looking the zone up from the geometry takes 0.1–0.3 ms. Script start-up is about 0.2 s.
+
+---
+
+## What is in the folder
+
+| File | Role |
 |---|---|
-| `Rename-Photos.ps1` | silnik i interfejs konsolowy |
-| `PhotoRename-GUI.ps1` | okno; uruchamia silnik z `-PassThru` i wyświetla wynik |
-| `PhotoRename-GUI.cmd` | uruchamia okno w trybie STA, z pominięciem polityki skryptów |
-| `Zmien-Nazwy.cmd` | launcher omijający politykę wykonywania skryptów; przekazuje parametry dalej |
-| `PhotoTime.cs` | biblioteka: czytanie EXIF, geometria stref, przeliczanie czasu |
-| `PhotoTime.dll` | skompilowana wersja powyższego, tworzona automatycznie przy pierwszym uruchomieniu |
-| `tzdata.bin` | granice stref czasowych + reguły czasu letniego (2,8 MB) |
-| `VERSION` | numer wersji — jedyne miejsce, w którym się go podnosi |
-| `LICENSE` | licencja MIT — obejmuje kod |
-| `NOTICE.md` | pochodzenie i licencje danych w `tzdata.bin` |
-| `CHANGELOG.md` | historia zmian i zasady numeracji |
-| `logs` | logi do cofania, jeden plik na wykonaną zmianę nazw |
-| `build/Update-TzData.ps1` | przebudowa `tzdata.bin` ze świeżych źródeł |
-| `build/TzBuild.cs` | konwerter danych źródłowych na `tzdata.bin` |
-| `build/TestGen.cs` | generator plików testowych z kontrolowanym EXIF-em |
-| `build/TripGen.cs` | generator zestawu „wycieczka przez dwie strefy czasowe" |
+| `Rename-Photos.ps1` | the engine and the console interface |
+| `PhotoRename-GUI.ps1` | the window; runs the engine with `-PassThru` and displays the result |
+| `PhotoRename-GUI.cmd` | starts the window in STA mode, bypassing the script policy |
+| `Zmien-Nazwy.cmd` | a launcher that bypasses the script execution policy; passes parameters through |
+| `Strings.ps1` | every text the user sees, English and Polish, in one place |
+| `PhotoTime.cs` | the library: reading EXIF, zone geometry, time conversion |
+| `PhotoTime.dll` | the compiled version of the above, created automatically on the first run |
+| `tzdata.bin` | time zone boundaries + daylight saving rules (2.8 MB) |
+| `VERSION` | the version number — the one place it is raised |
+| `LICENSE` | the MIT license — covers the code |
+| `NOTICE.md` | provenance and licenses of the data in `tzdata.bin` |
+| `CHANGELOG.md` | change history and numbering rules |
+| `logs` | undo logs, one file per rename carried out |
+| `build/Update-TzData.ps1` | rebuilds `tzdata.bin` from fresh sources |
+| `build/TzBuild.cs` | converts the source data into `tzdata.bin` |
+| `build/TestGen.cs` | generates test files with controlled EXIF |
+| `build/TripGen.cs` | generates the "a trip across two time zones" set |
 
-`PhotoTime.dll` jest kompilowany przy pierwszym uruchomieniu przez kompilator C# wbudowany w .NET Framework (jest w każdym Windowsie od wersji 8). Jeśli folder jest tylko do czytania, skrypt kompiluje w pamięci — działa, tylko każdy start jest o ok. sekundę dłuższy. `PhotoTime.dll` można spokojnie usunąć, odtworzy się sam.
+`PhotoTime.dll` is compiled on the first run by the C# compiler built into .NET Framework (present in every Windows since version 8). If the folder is read-only, the script compiles in memory — it works, only every start takes about a second longer. `PhotoTime.dll` can safely be deleted; it comes back by itself.
 
-Do przeniesienia na inny komputer wystarczą `Rename-Photos.ps1`, `PhotoTime.cs` i `tzdata.bin` — plus `Zmien-Nazwy.cmd`, jeśli tam też polityka wykonywania skryptów jest domyślna.
+To move the tool to another computer you need `Rename-Photos.ps1`, `Strings.ps1`, `PhotoTime.cs` and `tzdata.bin` — plus `Zmien-Nazwy.cmd` if the script execution policy is at its default over there too.
 
 ---
 
-## Dane stref czasowych
+## Time zone data
 
-`tzdata.bin` zawiera 304 strefy IANA, 992 wielokąty granic (4,16 mln punktów) i 116 928 przejść czasu — razem 2,8 MB po kompresji.
+`tzdata.bin` holds 304 IANA zones, 992 boundary polygons (4.16 million points) and 116,928 time transitions — 2.8 MB in all after compression.
 
-- **Granice**: [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder), wariant `with-oceans-1970` (licencja ODbL). „With oceans" oznacza, że każdy punkt na Ziemi ma przypisaną strefę, także na morzu — zdjęcie z pokładu statku też dostanie sensowną nazwę. „1970" oznacza, że zachowane są wszystkie strefy różniące się regułami od 1970 roku.
-- **Reguły czasu letniego**: baza IANA tzdata (wersja **2026c**) w postaci spakowanej z pakietu [moment-timezone](https://github.com/moment/moment-timezone) (licencja MIT).
+- **Boundaries**: [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder), the `with-oceans-1970` variant (ODbL license). "With oceans" means every point on Earth has a zone assigned, at sea as well — a photo from the deck of a ship gets a sensible name too. "1970" means every zone whose rules have differed since 1970 is kept.
+- **Daylight saving rules**: the IANA tzdata database (version **2026c**) in the packed form from the [moment-timezone](https://github.com/moment/moment-timezone) package (MIT license).
 
-Współrzędne granic są zaokrąglone do 0,001 stopnia (ok. 111 m). Ma to znaczenie tylko dla zdjęcia zrobionego bliżej niż ok. 100 m od granicy stref.
+Boundary coordinates are rounded to 0.001 degree (about 111 m). That matters only for a photo taken closer than roughly 100 m to a zone boundary.
 
-Reguły czasu nie są brane z Windowsa — Windows używa własnych identyfikatorów stref, a przejście z nazw IANA wymagałoby dodatkowej tablicy mapowania i gubiłoby część stref. Dlatego reguły IANA są w `tzdata.bin` i wynik nie zależy od tego, jak zaktualizowany jest Windows.
+The time rules are not taken from Windows — Windows uses its own zone identifiers, and getting from IANA names to those would need an extra mapping table and would lose some zones. So the IANA rules live in `tzdata.bin` and the result does not depend on how up to date Windows is.
 
-### Aktualizacja
+### Updating
 
-Reguły stref zmieniają się kilka razy w roku. Żeby odświeżyć dane:
+Zone rules change a few times a year. To refresh the data:
 
 ```powershell
 .\build\Update-TzData.ps1
 ```
 
-Skrypt pobiera oba źródła (ok. 50 MB), przebudowuje `tzdata.bin` i sprząta po sobie. Wymaga internetu.
+The script downloads both sources (about 50 MB), rebuilds `tzdata.bin` and cleans up after itself. It needs the internet.
 
-### Jedna osobliwość: nazwy stref morskich
+### One oddity: the names of sea zones
 
-Na otwartym morzu strefa dostaje nazwę zastępczą. Punkt 40°N 30°W (Atlantyk, na północ od Azorów) pokaże się jako `Atlantic/South_Georgia`. Przesunięcie **jest poprawne** (`-02:00`, morski czas dla tego pasa) — to tylko nazwa reprezentanta, bo wariant „1970" scala strefy o identycznych regułach, a jedyną lądową strefą trwale na `-02:00` jest Georgia Południowa. Dla nazwy pliku liczy się przesunięcie, więc nie ma to wpływu na wynik. Strefy lądowe mają prawidłowe nazwy (`Europe/Warsaw`, `Asia/Tokyo`, `Asia/Kathmandu`).
+On the open sea a zone gets a stand-in name. The point 40°N 30°W (the Atlantic, north of the Azores) shows up as `Atlantic/South_Georgia`. The offset **is correct** (`-02:00`, the nautical time for that band) — it is only the name of a representative, because the "1970" variant merges zones with identical rules, and the only land zone permanently on `-02:00` is South Georgia. What counts for a file name is the offset, so this has no effect on the result. Land zones have proper names (`Europe/Warsaw`, `Asia/Tokyo`, `Asia/Kathmandu`).
 
 ---
 
-## Wszystkie parametry
+## Every parameter
 
-| Parametr | Opis |
+| Parameter | Description |
 |---|---|
-| `-Path <ścieżki>` | pliki lub foldery; domyślnie bieżący katalog |
-| `-Recurse` | wejdź w podfoldery |
-| `-Commit` | wykonaj zmianę nazw (bez tego tylko podgląd) |
-| `-Only <ścieżki>` | zmień nazwy tylko tym plikom, mimo że przetwarzany jest cały zbiór z `-Path`; używa tego zaznaczanie w oknie |
-| `-Inspect` | wypisz wszystko, co udało się odczytać z każdego pliku, i zakończ |
-| `-Format <wzór>` | format nazwy; domyślnie `%u-yyyyMMdd_HHmmss-%m` |
-| `-Prefix <tekst>` | tekst przed datą, dosłownie, np. `'PXL_'` |
-| `-Suffix <tekst>` | tekst po dacie, dosłownie, np. `'_PXL'` |
-| `-ReferenceZone <strefa>` | wyraź wszystkie czasy w jednej strefie IANA, np. `'Europe/Athens'` |
-| `-Sequence` | dodaj numer porządkowy wg czasu UTC na początku nazwy |
-| `-TimeSource <tryb>` | `Auto` (domyślnie), `Gps`, `Exif`, `Local` |
-| `-Extension <lista>` | własna lista rozszerzeń, np. `-Extension jpg,dng` |
-| `-IncludeVideo` | obejmij też `mp4`, `mov`, `3gp` |
-| `-NoGroupSidecars` | nie łącz plików o tej samej nazwie bazowej |
-| `-LogPath <plik>` | gdzie zapisać log do cofnięcia |
-| `-Undo <plik>` | cofnij zmianę nazw z logu |
-| `-PassThru` | zwróć obiekt z wynikiem zamiast raportu tekstowego (używa tego GUI) |
-| `-DataFile <plik>` | inna lokalizacja `tzdata.bin` |
-| `-Verbose` | pokaż wersję tzdata i czas wczytywania danych |
+| `-Path <paths>` | files or folders; the current directory by default |
+| `-Recurse` | go into subfolders |
+| `-Commit` | carry the rename out (without it, a preview only) |
+| `-Only <paths>` | rename only these files, even though the whole set from `-Path` is processed; this is what ticking in the window uses |
+| `-Inspect` | print everything that could be read from each file, then stop |
+| `-Format <pattern>` | the name format; `%u-yyyyMMdd_HHmmss-%m` by default |
+| `-Prefix <text>` | text before the date, literally, e.g. `'PXL_'` |
+| `-Suffix <text>` | text after the date, literally, e.g. `'_PXL'` |
+| `-ReferenceZone <zone>` | express every time in one IANA zone, e.g. `'Europe/Athens'` |
+| `-Sequence` | add a sequence number by UTC time at the front of the name |
+| `-TimeSource <mode>` | `Auto` (default), `Gps`, `Exif`, `Local` |
+| `-Extension <list>` | your own list of extensions, e.g. `-Extension jpg,dng` |
+| `-IncludeVideo` | cover `mp4`, `mov`, `3gp` as well |
+| `-NoGroupSidecars` | do not tie together files sharing a base name |
+| `-Language <lang>` | `auto` (follows Windows), `en`, `pl` |
+| `-LogPath <file>` | where to write the undo log |
+| `-Undo <file>` | undo a rename from a log |
+| `-PassThru` | return a result object instead of a text report (this is what the GUI uses) |
+| `-DataFile <file>` | another location for `tzdata.bin` |
+| `-Verbose` | show the tzdata version and the data loading time |
 
-Pełna pomoc: `Get-Help .\Rename-Photos.ps1 -Full`
+Full help: `Get-Help .\Rename-Photos.ps1 -Full`
 
 ---
 
-## Testy
+## Tests
 
-`build/TestGen.cs` generuje 21 plików z kontrolowanym EXIF-em, obejmujących m.in.:
+`build/TestGen.cs` generates 21 files with controlled EXIF, covering among others:
 
-- Warszawa zimą (`+01:00`) i latem (`+02:00`)
-- Tokio przy zegarze ustawionym na czas warszawski
-- brak tagu `OffsetTimeOriginal` (przesunięcie wyliczone z czasu GPS)
-- brak GPS-u; brak GPS-u i przesunięcia
-- półkula południowa z czasem letnim w styczniu (Sydney `+11:00`)
-- strefy niepełnogodzinne (Katmandu `+05:45`) i `+14:00` (Kiritimati)
-- moment zmiany czasu w Polsce: `02:59 +02:00` i pół godziny później `02:29 +01:00`
-- kolizje nazw, para `.jpg` + `.dng`, HEIC, MP4 z GPS-em i bez
+- Warsaw in winter (`+01:00`) and in summer (`+02:00`)
+- Tokyo with the clock set to Warsaw time
+- a missing `OffsetTimeOriginal` tag (offset computed from GPS time)
+- no GPS; no GPS and no offset
+- the southern hemisphere on summer time in January (Sydney `+11:00`)
+- zones that are not whole hours (Kathmandu `+05:45`) and `+14:00` (Kiritimati)
+- the moment the clocks change in Poland: `02:59 +02:00` and half an hour later `02:29 +01:00`
+- name collisions, a `.jpg` + `.dng` pair, HEIC, MP4 with and without GPS
 
-Kompilacja i uruchomienie generatora:
+Compiling and running the generator:
 
 ```powershell
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -nologo -r:System.Drawing.dll -out:build\TestGen.exe build\TestGen.cs
@@ -514,4 +518,4 @@ Kompilacja i uruchomienie generatora:
 .\Rename-Photos.ps1 -Path C:\temp\testdata -IncludeVideo -Inspect
 ```
 
-Generator wypisuje oczekiwany wynik dla każdego pliku, więc wystarczy porównać go z tym, co pokazuje `-Inspect`.
+The generator prints the expected result for each file, so all you have to do is compare it with what `-Inspect` shows.

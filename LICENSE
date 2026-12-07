@@ -22,7 +22,7 @@ SOFTWARE.
 
 ---
 
-Licencja MIT powyzej obejmuje KOD tego projektu.
+The MIT license above covers the CODE of this project.
 
-Plik z danymi stref czasowych `tzdata.bin` jest utworem pochodnym od zewnetrznych
-zbiorow danych na innych licencjach - szczegoly w pliku NOTICE.md.
+The time zone data file `tzdata.bin` is a work derived from external data sets
+under different licenses - see NOTICE.md for the details.

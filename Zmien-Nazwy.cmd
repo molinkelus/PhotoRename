@@ -1,31 +1,32 @@
 @echo off
 setlocal
 rem ---------------------------------------------------------------------------
-rem  Uruchamia Rename-Photos.ps1 bez zmieniania polityki wykonywania skryptow
-rem  w systemie. Wszystkie parametry sa przekazywane dalej, np.:
+rem  Runs Rename-Photos.ps1 without changing the system's script execution
+rem  policy. Every parameter is passed straight through, e.g.:
 rem
-rem     Zmien-Nazwy.cmd -Path D:\Zdjecia -Recurse
-rem     Zmien-Nazwy.cmd -Path D:\Zdjecia -Recurse -Commit
-rem     Zmien-Nazwy.cmd -Path D:\Zdjecia\IMG_0001.jpg -Inspect
+rem     Zmien-Nazwy.cmd -Path D:\Photos -Recurse
+rem     Zmien-Nazwy.cmd -Path D:\Photos -Recurse -Commit
+rem     Zmien-Nazwy.cmd -Path D:\Photos\IMG_0001.jpg -Inspect
 rem ---------------------------------------------------------------------------
 
 set "PSARGS=%*"
 
-rem Sciezka z koncowym backslashem dociera tu jako "...\" - backslash eskejpuje
-rem wtedy cudzyslow i parser powershell.exe scala argumenty w jeden. Zamiana
-rem \" na " przywraca prawidlowe granice. W nazwach plikow Windows nie moze
-rem wystapic cudzyslow, wiec ta zamiana nie psuje poprawnych przypadkow.
+rem A path with a trailing backslash arrives here as "...\" - the backslash then
+rem escapes the quotation mark and the powershell.exe parser merges the
+rem arguments into one. Turning \" back into " restores the right boundaries.
+rem A quotation mark cannot occur in a Windows file name, so this substitution
+rem never breaks a correct case.
 if defined PSARGS set PSARGS=%PSARGS:\"="%
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Rename-Photos.ps1" %PSARGS%
 set EXITCODE=%ERRORLEVEL%
 
-rem Bez parametrow skrypt zostal najpewniej uruchomiony dwuklikiem - wtedy
-rem zatrzymujemy okno, zeby dalo sie przeczytac wynik.
+rem With no parameters the script was most likely started by a double-click -
+rem then we hold the window open so the result can be read.
 if "%~1"=="" (
     echo.
-    echo Podaj folder ze zdjeciami, np.:
-    echo     Zmien-Nazwy.cmd -Path D:\Zdjecia -Recurse
+    echo Give a folder with photos, e.g.:
+    echo     Zmien-Nazwy.cmd -Path D:\Photos -Recurse
     echo.
     pause
 )

@@ -1,144 +1,149 @@
 <#
 .SYNOPSIS
-    Zmienia nazwy zdjec na date i godzine wykonania w strefie czasowej miejsca,
-    w ktorym zdjecie powstalo - strefa jest wyznaczana ze wspolrzednych GPS
-    zapisanych w pliku.
+    Renames photos to the date and time they were taken, in the time zone of the
+    place where they were taken - the zone is derived from the GPS coordinates
+    stored in the file.
 
 .DESCRIPTION
-    Dla kazdego pliku skrypt czyta:
-      * DateTimeOriginal    - wskazanie zegara aparatu w chwili zdjecia
-      * OffsetTimeOriginal  - przesuniecie UTC, na ktore byl ustawiony zegar
-      * GPSLatitude/Longitude oraz GPSDateStamp/GPSTimeStamp
+    For every file the script reads:
+      * DateTimeOriginal    - what the camera clock said when the shot was taken
+      * OffsetTimeOriginal  - the UTC offset the clock was set to
+      * GPSLatitude/Longitude and GPSDateStamp/GPSTimeStamp
 
-    Wspolrzedne sa sprawdzane wzgledem granic stref czasowych (plik tzdata.bin),
-    co daje nazwe strefy IANA (np. Asia/Tokyo). Moment wykonania zdjecia jest
-    nastepnie przeliczany na czas lokalny tej strefy, z uwzglednieniem czasu
-    letniego obowiazujacego w tym konkretnym dniu.
+    The coordinates are tested against time zone boundaries (tzdata.bin), which
+    yields an IANA zone name such as Asia/Tokyo. The capture instant is then
+    converted to local wall clock time in that zone, honouring the daylight
+    saving rules in force on that particular date.
 
-    Dzieki temu zdjecie zrobione w Tokio telefonem, ktory wciaz mial ustawiony
-    czas warszawski, dostanie poprawna nazwe z czasem tokijskim.
+    So a photo taken in Tokyo with a phone still set to Warsaw time gets a
+    correct name in Tokyo time.
 
-    Bez parametru -Commit skrypt niczego nie zmienia - pokazuje tylko podglad.
-    Wykonana zmiana nazw zapisuje log, ktorym mozna ja cofnac.
+    Without -Commit nothing on disk changes - you only get a preview. A rename
+    that is carried out writes a log that can undo it.
 
 .PARAMETER Path
-    Pliki lub foldery do przetworzenia. Domyslnie biezacy katalog.
+    Files or folders to process. Defaults to the current directory.
 
 .PARAMETER Recurse
-    Wchodz w podfoldery.
+    Descend into subfolders.
 
 .PARAMETER Format
-    Format nowej nazwy. Domyslnie '%u-yyyyMMdd_HHmmss-%m', co daje np.
-    20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg
+    Format of the new name. Defaults to '%u-yyyyMMdd_HHmmss-%m', which yields
+    e.g. 20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg
 
-    Sam format .NET opisuje czas lokalny. Dodatkowe znaczniki:
-      %u  czas UTC z milisekundami i litera Z, np. 20260819_040725644Z
-      %m  model urzadzenia - z EXIF-u, a w filmach z atomow kontenera;
-          spacje na podkreslnik, np. Pixel_10_Pro
-      %z  przesuniecie strefy, np. +0300
-      %Z  nazwa strefy, np. Europe-Athens
+    The .NET format itself describes local time. Extra markers:
+      %u  UTC time with milliseconds and a Z, e.g. 20260819_040725644Z
+      %m  device model - from EXIF, and in videos from the container atoms;
+          spaces become underscores, e.g. Pixel_10_Pro
+      %z  zone offset, e.g. +0300
+      %Z  zone name, e.g. Europe-Athens
 
-    Gdy w pliku nie ma tagu Model (np. w filmach), znacznik %m znika razem
-    z poprzedzajacym go separatorem - nazwa nie konczy sie wiszacym myslnikiem.
+    When the file carries no device name (videos often do not), %m disappears
+    together with the separator before it, so the name never ends in a dangling
+    hyphen.
 
-    Znacznik %u jest jedynym sposobem na nazwy sortujace sie chronologicznie,
-    gdy zdjecia pochodza z roznych stref czasowych - UTC to jedyna wspolna os
-    czasu. Dlatego jest w domyslnym formacie. Offsetu (%z) nie trzeba dodawac:
-    skoro w nazwie sa i UTC, i czas lokalny, offset jest ich roznica.
+    %u is the only way to get names that sort chronologically when the photos
+    come from several time zones - UTC is the one shared axis. That is why it is
+    in the default format. There is no need to add the offset (%z) as well: with
+    both UTC and local time in the name, the offset is their difference.
 
-    Plik, ktorego nie da sie umiescic na osi UTC (brak wspolrzednych GPS i brak
-    tagu OffsetTimeOriginal), zostaje przy %u pominiety - pierwszy czlon nazwy
-    musialby klamac. Dla takich plikow uzyj krotkiego formatu bez %u:
+    A file that cannot be placed on the UTC axis (no GPS coordinates and no
+    OffsetTimeOriginal tag) is skipped when %u is used - the first part of the
+    name would have to lie. For such files use a short format without %u:
       -Format 'yyyyMMdd_HHmmss'
 
 .PARAMETER Prefix
-    Tekst doklejany przed data, dosownie. Np. -Prefix 'PXL_'.
+    Text put before the date, verbatim. E.g. -Prefix 'PXL_'.
 
 .PARAMETER Suffix
-    Tekst doklejany po dacie, dosownie. Np. -Suffix '_PXL'.
-    Warto uzywac tego zamiast wpisywania tekstu do -Format: w formacie daty
-    litery sa interpretowane jako specyfikatory, wiec '_FOTO' daloby '_OTO'
-    ('F' oznacza czesci sekundy), a '_DATA' zgubiloby 't'.
+    Text put after the date, verbatim. E.g. -Suffix '_PXL'.
+    Prefer this over typing text into -Format: in a date format letters are
+    interpreted as specifiers, so '_FOTO' would come out as '_OTO' ('F' means
+    fractions of a second) and '_DATA' would lose its 't'.
 
 .PARAMETER ReferenceZone
-    Wyraz czas wszystkich zdjec w jednej strefie IANA, np. 'Europe/Athens'.
-    Nazwy z czasem lokalnym miejsca nie sortuja sie chronologicznie, gdy zdjecia
-    pochodza z roznych stref: przy przejsciu z Grecji (UTC+3) do Albanii (UTC+2)
-    czas lokalny cofa sie o godzine, wiec pozniejsze zdjecie dostaje wczesniejsza
-    nazwe. Jedna strefa odniesienia to naprawia i jest stabilna przy dosypywaniu
-    zdjec. Kolumna 'Miejsce' w raporcie nadal pokazuje strefe miejsca wykonania.
+    Express every photo in one IANA zone, e.g. 'Europe/Athens'.
+    Names in the local time of each place do not sort chronologically when the
+    photos come from several zones: crossing from Greece (UTC+3) to Albania
+    (UTC+2) turns the local clock back an hour, so a later photo gets an earlier
+    name. A single reference zone fixes that and stays stable as photos are
+    added. The 'Place' column in the report still shows the zone of the place
+    where each photo was taken.
 
 .PARAMETER Sequence
-    Dodaj numer porzadkowy na poczatku nazwy, nadany wedlug czasu UTC. Zachowuje
-    czas lokalny miejsca w nazwie i wymusza kolejnosc chronologiczna.
-    Uwaga: numeracja dotyczy przetwarzanego zbioru, wiec dosypanie zdjec i
-    ponowne uruchomienie przenumeruje wszystko od nowa.
+    Put a sequence number at the front of the name, assigned by UTC order. Keeps
+    the local time of the place in the name and forces chronological order.
+    Note: the numbering covers the processed set, so adding photos and running
+    again renumbers everything from scratch.
 
 .PARAMETER TimeSource
-    Auto  (domyslnie) wspolrzedne GPS -> strefa; w razie braku offset z EXIF,
-                      a na koncu DateTimeOriginal bez zmian.
-    Gps               wymagaj wspolrzednych; pliki bez GPS pomin.
-    Exif              ignoruj wspolrzedne, uzyj OffsetTimeOriginal.
-    Local             uzyj DateTimeOriginal bez zadnej korekty.
+    Auto  (default) GPS coordinates -> zone; failing that the EXIF offset, and
+                    finally DateTimeOriginal unchanged.
+    Gps             require coordinates; skip files without GPS.
+    Exif            ignore coordinates, use OffsetTimeOriginal.
+    Local           use DateTimeOriginal with no correction at all.
 
 .PARAMETER Commit
-    Wykonaj zmiane nazw. Bez tego jest tylko podglad.
+    Carry out the rename. Without it this is only a preview.
 
 .PARAMETER Only
-    Zmien nazwy tylko wskazanym plikom, mimo ze przetwarzany jest caly zbior
-    z -Path. Podaje sie pelne sciezki plikow po STAREJ nazwie.
+    Rename just the listed files, even though the whole set from -Path is
+    processed. Give full paths to the files under their OLD names.
 
-    Zawezenie dziala dopiero po ustaleniu nazw dla calego zbioru, wiec plik
-    dostaje dokladnie te nazwe, ktora pokazal podglad. Gdyby zamiast tego zwezic
-    -Path, kolizje rozstrzygnelyby sie inaczej i nazwa mogla by sie roznic.
+    The narrowing happens only after names have been worked out for the whole
+    set, so a file gets exactly the name the preview showed. Narrowing -Path
+    instead would resolve collisions differently and could yield another name.
 
-    Pliki o wspolnej nazwie bazowej (IMG_1.jpg + IMG_1.dng) musza dostac te sama
-    nowa nazwe, wiec wskazanie jednego z nich bierze cala grupe.
+    Files sharing a base name (IMG_1.jpg + IMG_1.dng) must get the same new
+    name, so naming one of them takes the whole group.
 
-    Tego uzywa okno, gdy zaznaczysz w tabeli tylko czesc plikow.
+    This is what the window uses when you tick only some of the rows.
 
 .PARAMETER Inspect
-    Wypisz wszystko, co udalo sie odczytac z kazdego pliku, i zakoncz.
+    Print everything that could be read from each file, then stop.
 
 .PARAMETER IncludeVideo
-    Obejmij takze pliki mp4/mov/3gp.
+    Include mp4/mov/3gp files as well.
 
 .PARAMETER NoGroupSidecars
-    Nie wiaz plikow o tej samej nazwie bazowej (np. .dng + .jpg) w jedna grupe.
+    Do not tie files sharing a base name (e.g. .dng + .jpg) into one group.
+
+.PARAMETER Language
+    Language of the messages: auto (default), en or pl. Auto follows the Windows
+    display language and falls back to English.
 
 .PARAMETER PassThru
-    Zamiast raportu tekstowego zwroc obiekt z wynikiem: Actions (planowane
-    zmiany nazw), Unchanged, Problems, licznikami i - po -Commit - LogPath.
-    Uzywa tego PhotoRename-GUI.ps1, zeby nie dublowac logiki ani nie parsowac
-    tekstu z konsoli. Przydatne tez we wlasnych skryptach.
+    Instead of the text report, return a result object: Actions (planned
+    renames), Unchanged, Problems, the counters and - after -Commit - LogPath.
+    PhotoRename-GUI.ps1 uses this, so there is no second copy of the logic and
+    no parsing of console text. Useful in your own scripts too.
 
 .EXAMPLE
-    .\Rename-Photos.ps1 -Path D:\Zdjecia -Recurse
-    Tylko podglad.
+    .\Rename-Photos.ps1 -Path D:\Photos -Recurse
+    Preview only.
 
 .EXAMPLE
-    .\Rename-Photos.ps1 -Path D:\Zdjecia -Recurse -Commit
-    Zmiana nazw plus log do cofniecia.
+    .\Rename-Photos.ps1 -Path D:\Photos -Recurse -Commit
+    Rename plus a log to undo it.
 
 .EXAMPLE
-    .\Rename-Photos.ps1 -Path D:\Wycieczka -Recurse -Suffix '-PXL' -Commit
-    Nazwy w postaci 20260819_040725644Z-20260819_070725-PXL.jpg
-    Pierwszy czlon to UTC - daje kolejnosc chronologiczna nawet przy zdjeciach
-    z kilku stref. Drugi czlon to czas lokalny miejsca wykonania.
+    .\Rename-Photos.ps1 -Path D:\Trip -Recurse -Suffix '-PXL' -Commit
+    Names of the form 20260819_040725644Z-20260819_070725-PXL.jpg
+    The first part is UTC, which gives chronological order even for photos from
+    several zones. The second is the local time of the place.
 
 .EXAMPLE
-    .\Rename-Photos.ps1 -Path D:\Zdjecia -Recurse -Format 'yyyyMMdd_HHmmss' -Commit
-    Krotkie nazwy z samym czasem lokalnym: 20260819_150007.jpg
-    Bez czlonu UTC, wiec przy zdjeciach z kilku stref moga nie sortowac sie
-    chronologicznie.
+    .\Rename-Photos.ps1 -Path D:\Photos -Recurse -Format 'yyyyMMdd_HHmmss' -Commit
+    Short names with local time only: 20260819_150007.jpg
+    No UTC part, so photos from several zones may not sort chronologically.
 
 .EXAMPLE
-    .\Rename-Photos.ps1 -Path D:\Zdjecia\IMG_0001.jpg -Inspect
-    Sprawdzenie, co skrypt widzi w konkretnym pliku.
+    .\Rename-Photos.ps1 -Path D:\Photos\IMG_0001.jpg -Inspect
+    Check what the script sees in one particular file.
 
 .EXAMPLE
     .\Rename-Photos.ps1 -Undo .\rename-log-20260907-101500.csv
-    Cofniecie wykonanej zmiany nazw.
+    Undo a rename that was carried out.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Rename')]
 param(
@@ -197,6 +202,9 @@ param(
     [Parameter(ParameterSetName = 'Version', Mandatory = $true)]
     [switch]$Version,
 
+    [ValidateSet('auto', 'en', 'pl')]
+    [string]$Language = 'auto',
+
     [string]$DataFile
 )
 
@@ -206,9 +214,18 @@ $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $inv = [System.Globalization.CultureInfo]::InvariantCulture
 
+# Teksty siedza w osobnym pliku, zeby jezyk dalo sie dolozyc bez dotykania
+# logiki. Funkcja T zwraca tekst, Set-PhotoRenameLanguage wybiera jezyk.
+$stringsPath = [System.IO.Path]::Combine($scriptDir, 'Strings.ps1')
+if (-not (Test-Path -LiteralPath $stringsPath)) {
+    throw "Missing Strings.ps1 next to the script ($scriptDir)."
+}
+. $stringsPath
+$null = Set-PhotoRenameLanguage $Language
+
 # Numer wersji trzymamy w jednym pliku, zeby nie rozjechal sie miedzy skryptem,
 # oknem i changelogiem.
-$toolVersion = 'nieznana'
+$toolVersion = T 'ver.unknown'
 $versionFile = Join-Path $scriptDir 'VERSION'
 if (Test-Path -LiteralPath $versionFile) {
     $toolVersion = ([string](Get-Content -LiteralPath $versionFile -TotalCount 1)).Trim()
@@ -221,7 +238,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Version') {
 
 foreach ($pair in @(@('Prefix', $Prefix), @('Suffix', $Suffix))) {
     if ($pair[1] -match '[\\/:*?"<>|]') {
-        throw "-$($pair[0]) '$($pair[1])' zawiera znak niedozwolony w nazwie pliku."
+        throw (T 'err.badChar' $pair[0] $pair[1])
     }
 }
 
@@ -303,7 +320,7 @@ function Normalize-InputPath([string]$raw) {
         # W nazwach plikow Windows cudzyslow nie moze wystapic, wiec wszystko od
         # niego dalej to smieci po sklejeniu argumentow.
         $cut = $p.Substring(0, $p.IndexOf('"')).Trim()
-        Write-Warning ("Sciezka zawierala cudzyslow (najpewniej przez koncowy backslash w cudzyslowach). Uzywam: {0}" -f $cut)
+        Write-Warning (T 'warn.quoteInPath' $cut)
         $p = $cut
     }
 
@@ -354,7 +371,7 @@ function Invoke-RenameJobs($jobs, [bool]$quiet) {
                 $okCount = $okCount + 1
                 $moved = $moved + 1
             } catch {
-                Write-Warning ("Nie udalo sie: {0} -> {1} : {2}" -f $job.Current, ([System.IO.Path]::GetFileName($job.Target)), $_.Exception.Message)
+                Write-Warning (T 'warn.renameFailed' $job.Current ([System.IO.Path]::GetFileName($job.Target)) $_.Exception.Message)
                 $errCount = $errCount + 1
             }
         }
@@ -371,7 +388,7 @@ function Invoke-RenameJobs($jobs, [bool]$quiet) {
             }
             if ($null -eq $victim) {
                 foreach ($job in $pending) {
-                    Write-Warning ("Nazwa docelowa jest zajeta przez plik z zewnatrz: {0}" -f $job.Target)
+                    Write-Warning (T 'warn.targetTaken' $job.Target)
                     $errCount = $errCount + 1
                 }
                 break
@@ -384,7 +401,7 @@ function Invoke-RenameJobs($jobs, [bool]$quiet) {
                 $victim.Current = $tmp
                 $victim.IsTemp = $true
             } catch {
-                Write-Warning ("Nie moge rozplatac kolejnosci dla {0}: {1}" -f $victim.Current, $_.Exception.Message)
+                Write-Warning (T 'warn.cannotUntangle' $victim.Current $_.Exception.Message)
                 $pending.Remove($victim) | Out-Null
                 $errCount = $errCount + 1
             }
@@ -397,37 +414,40 @@ function Invoke-RenameJobs($jobs, [bool]$quiet) {
 }
 
 function Show-Inspection($resolved, $file, [string]$fmt, [string]$pre, [string]$suf) {
+    # Etykiety sa tlumaczone, wiec szerokosci kolumny nie da sie wpisac na sztywno
+    # w tekst - dopychamy ja tutaj.
+    $w = 14
     Write-Host ''
     Write-Host $file.FullName -ForegroundColor Cyan
-    Write-Host ("  format         : {0}" -f $resolved.Kind)
-    Write-Host ("  aparat         : {0}" -f (("{0} {1}" -f $resolved.Make, $resolved.Model).Trim()))
-    Write-Host ("  wspolrzedne    : {0}, {1}" -f (Format-Coord $resolved.Lat), (Format-Coord $resolved.Lon))
+    Write-Host ("  {0} : {1}" -f (T 'insp.format').PadRight($w), $resolved.Kind)
+    Write-Host ("  {0} : {1}" -f (T 'insp.camera').PadRight($w), (("{0} {1}" -f $resolved.Make, $resolved.Model).Trim()))
+    Write-Host ("  {0} : {1}, {2}" -f (T 'insp.coords').PadRight($w), (Format-Coord $resolved.Lat), (Format-Coord $resolved.Lon))
 
-    $zoneText = '(nie ustalono)'
+    $zoneText = T 'insp.unknown'
     if ($resolved.LocationZone) { $zoneText = $resolved.LocationZone }
-    Write-Host ("  strefa z GPS   : {0}" -f $zoneText)
+    Write-Host ("  {0} : {1}" -f (T 'insp.zoneGps').PadRight($w), $zoneText)
     if ($resolved.Zone -and $resolved.Zone -ne $resolved.LocationZone) {
-        Write-Host ("  strefa nazwy   : {0}" -f $resolved.Zone)
+        Write-Host ("  {0} : {1}" -f (T 'insp.zoneName').PadRight($w), $resolved.Zone)
     }
 
     if ($null -ne $resolved.CameraOffsetSeconds) {
-        Write-Host ("  zegar aparatu  : UTC{0}" -f (Format-Offset ([int]$resolved.CameraOffsetSeconds) 'colon'))
+        Write-Host ("  {0} : UTC{1}" -f (T 'insp.cameraClock').PadRight($w), (Format-Offset ([int]$resolved.CameraOffsetSeconds) 'colon'))
     }
     if ($resolved.Ok) {
-        Write-Host ("  czas lokalny   : {0} {1}" -f $resolved.Local.ToString('yyyy-MM-dd HH:mm:ss', $inv), $resolved.OffsetText) -ForegroundColor Green
-        if ($resolved.UtcStamp) { Write-Host ("  czas UTC       : {0}" -f $resolved.UtcStamp) }
-        Write-Host ("  zrodlo czasu   : {0}" -f $resolved.TimeSource)
+        Write-Host ("  {0} : {1} {2}" -f (T 'insp.localTime').PadRight($w), $resolved.Local.ToString('yyyy-MM-dd HH:mm:ss', $inv), $resolved.OffsetText) -ForegroundColor Green
+        if ($resolved.UtcStamp) { Write-Host ("  {0} : {1}" -f (T 'insp.utcTime').PadRight($w), $resolved.UtcStamp) }
+        Write-Host ("  {0} : {1}" -f (T 'insp.timeSource').PadRight($w), $resolved.TimeSource)
         $newBase = New-BaseName $resolved $fmt $pre $suf
         if ($null -eq $newBase) {
-            Write-Host '  nowa nazwa     : (pominiete - format wymaga %u, a brak czasu UTC)' -ForegroundColor Yellow
+            Write-Host ("  {0} : {1}" -f (T 'insp.newName').PadRight($w), (T 'insp.skipNoUtc')) -ForegroundColor Yellow
         } else {
-            Write-Host ("  nowa nazwa     : {0}{1}" -f $newBase, $file.Extension.ToLowerInvariant())
+            Write-Host ("  {0} : {1}{2}" -f (T 'insp.newName').PadRight($w), $newBase, $file.Extension.ToLowerInvariant())
         }
     } else {
-        Write-Host ("  BLAD           : {0}" -f $resolved.Error) -ForegroundColor Yellow
+        Write-Host ("  {0} : {1}" -f (T 'insp.error').PadRight($w), $resolved.Error) -ForegroundColor Yellow
     }
     if ($resolved.Note) {
-        Write-Host ("  uwaga          : {0}" -f $resolved.Note) -ForegroundColor DarkYellow
+        Write-Host ("  {0} : {1}" -f (T 'insp.note').PadRight($w), $resolved.Note) -ForegroundColor DarkYellow
     }
 }
 
@@ -442,12 +462,12 @@ if ($PSCmdlet.ParameterSetName -eq 'Undo') {
         foreach ($cand in @((Join-Path (Join-Path $scriptDir 'logs') $leaf), (Join-Path $scriptDir $leaf))) {
             if (Test-Path -LiteralPath $cand) { $found = $cand; break }
         }
-        if (-not $found) { throw "Nie ma pliku logu: $Undo" }
-        Write-Verbose ("Log znaleziony jako {0}" -f $found)
+        if (-not $found) { throw (T 'undo.noLogFile' $Undo) }
+        Write-Verbose ("Log found as {0}" -f $found)
         $Undo = $found
     }
     $rows = @(Import-Csv -LiteralPath $Undo)
-    if ($rows.Count -eq 0) { Write-Host 'Log jest pusty, nic do cofania.'; return }
+    if ($rows.Count -eq 0) { Write-Host (T 'undo.emptyLog'); return }
 
     $jobs = [System.Collections.Generic.List[object]]::new()
     $missing = 0
@@ -455,7 +475,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Undo') {
     for ($i = $rows.Count - 1; $i -ge 0; $i--) {
         $row = $rows[$i]
         if (-not (Test-Path -LiteralPath $row.New)) {
-            Write-Warning "Pomijam (nie ma pliku): $($row.New)"
+            Write-Warning (T 'undo.skipMissing' $row.New)
             $missing = $missing + 1
             continue
         }
@@ -469,7 +489,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Undo') {
 
     $res = Invoke-RenameJobs $jobs $false
     Write-Host ''
-    Write-Host ("Cofnieto: {0}   Pominieto/blad: {1}" -f $res.Ok, ($res.Err + $missing))
+    Write-Host (T 'undo.done' $res.Ok ($res.Err + $missing))
     return
 }
 
@@ -478,7 +498,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Undo') {
 $csPath = Join-Path $scriptDir 'PhotoTime.cs'
 $dllPath = Join-Path $scriptDir 'PhotoTime.dll'
 if (-not (Test-Path -LiteralPath $csPath)) {
-    throw "Brak pliku PhotoTime.cs obok skryptu ($scriptDir)."
+    throw (T 'err.noPhotoTimeCs' $scriptDir)
 }
 
 if (-not ('PhotoTime.Resolver' -as [type])) {
@@ -488,12 +508,12 @@ if (-not ('PhotoTime.Resolver' -as [type])) {
     }
     $loaded = $false
     if ($needBuild) {
-        Write-Verbose 'Kompiluje PhotoTime.cs (tylko przy pierwszym uruchomieniu)...'
+        Write-Verbose 'Compiling PhotoTime.cs (first run only)...'
         try {
             Add-Type -Path $csPath -OutputAssembly $dllPath -OutputType Library
         } catch {
             # folder tylko do czytania albo DLL w uzyciu - kompilujemy w pamieci
-            Write-Verbose "Nie moge zapisac DLL: $($_.Exception.Message). Kompiluje w pamieci."
+            Write-Verbose "Cannot write the DLL: $($_.Exception.Message). Compiling in memory."
             Add-Type -Path $csPath
             $loaded = $true
         }
@@ -501,11 +521,14 @@ if (-not ('PhotoTime.Resolver' -as [type])) {
     if (-not $loaded) { Add-Type -Path $dllPath }
 }
 
+# Komunikaty biblioteki sa domyslnie angielskie; tutaj dostaje wybrany jezyk.
+Sync-PhotoTimeMessages
+
 # =========================================================== timezone data
 
 if (-not $DataFile) { $DataFile = Join-Path $scriptDir 'tzdata.bin' }
 if (-not (Test-Path -LiteralPath $DataFile)) {
-    throw "Brak pliku danych stref czasowych: $DataFile"
+    throw (T 'err.noTzData' $DataFile)
 }
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -518,13 +541,13 @@ if ($ReferenceZone) {
     $refZoneIdx = $db.ZoneIndexByName($ReferenceZone)
     if ($refZoneIdx -lt 0) {
         $hint = @($db.ZoneNames | Where-Object { $_ -like "*$ReferenceZone*" } | Sort-Object | Select-Object -First 12)
-        $msg = "Nie znam strefy '$ReferenceZone'. Podaj nazwe IANA, np. Europe/Athens."
-        if ($hint.Count -gt 0) { $msg += " Moze chodzilo o: " + ($hint -join ', ') }
+        $msg = T 'err.unknownZone' $ReferenceZone
+        if ($hint.Count -gt 0) { $msg += ' ' + (T 'err.unknownZoneHint' ($hint -join ', ')) }
         throw $msg
     }
-    Write-Host ("Wszystkie nazwy w strefie {0}." -f $db.ZoneNames[$refZoneIdx]) -ForegroundColor Cyan
+    Write-Host (T 'info.allInZone' $db.ZoneNames[$refZoneIdx]) -ForegroundColor Cyan
 }
-Write-Verbose ("PhotoRename {0}; strefy: tzdata {1}, {2} stref, {3} wielokatow, wczytane w {4} ms" -f `
+Write-Verbose ("PhotoRename {0}; tzdata {1}, {2} zones, {3} polygons, loaded in {4} ms" -f `
         $toolVersion, $db.TzVersion, $db.ZoneNames.Count, $db.PolygonCount, $sw.ElapsedMilliseconds)
 
 # =========================================================== collect files
@@ -550,7 +573,7 @@ $sidecars = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
 foreach ($rawPath in $Path) {
     $p = Normalize-InputPath $rawPath
     if ([string]::IsNullOrWhiteSpace($p)) { continue }
-    if (-not (Test-Path -LiteralPath $p)) { Write-Warning "Nie ma sciezki: $p"; continue }
+    if (-not (Test-Path -LiteralPath $p)) { Write-Warning (T 'warn.noSuchPath' $p); continue }
     $item = Get-Item -LiteralPath $p
     if ($item.PSIsContainer) {
         $found = @(Get-ChildItem -LiteralPath $item.FullName -File -Recurse:$Recurse)
@@ -565,10 +588,10 @@ foreach ($rawPath in $Path) {
 }
 
 if ($files.Count -eq 0) {
-    Write-Host ("Nie znaleziono plikow o rozszerzeniach: {0}" -f ($mediaExt -join ', '))
+    Write-Host (T 'info.noFilesWithExt' ($mediaExt -join ', '))
     return
 }
-Write-Host ("Znaleziono {0} plikow." -f $files.Count)
+Write-Host (T 'info.filesFound' $files.Count)
 
 # ================================================================= inspect
 
@@ -621,7 +644,7 @@ foreach ($key in $groupKeys) {
     # Przy 915 plikach dawalo to 4,2 s z 6,8 s calego czasu dzialania - wiecej niz
     # samo czytanie EXIF-u. Dlatego odswiezamy najwyzej kilkadziesiat razy.
     if ($showProgress -and ($n % $progressEvery -eq 0)) {
-        Write-Progress -Activity 'Czytam EXIF' -Status "$n / $($groupKeys.Count)" -PercentComplete ([int](100 * $n / $groupKeys.Count))
+        Write-Progress -Activity (T 'prog.readingExif') -Status "$n / $($groupKeys.Count)" -PercentComplete ([int](100 * $n / $groupKeys.Count))
     }
 
     # Grupa jednoelementowa to zdecydowanie najczestszy przypadek - Sort-Object
@@ -645,9 +668,9 @@ foreach ($key in $groupKeys) {
     if (-not $resolved.Ok) {
         foreach ($m in $members) {
             $problems.Add([pscustomobject]@{
-                    Plik   = $m.Name
+                    File   = $m.Name
                     Folder = $m.DirectoryName
-                    Powod  = $resolved.Error
+                    Reason = $resolved.Error
                 })
         }
         continue
@@ -657,15 +680,15 @@ foreach ($key in $groupKeys) {
     if ($null -eq $base) {
         foreach ($m in $members) {
             $problems.Add([pscustomobject]@{
-                    Plik   = $m.Name
+                    File   = $m.Name
                     Folder = $m.DirectoryName
-                    Powod  = 'format wymaga czasu UTC (%u), a tego pliku nie da sie umiescic na osi UTC'
+                    Reason = (T 'skip.needsUtc')
                 })
         }
         continue
     }
     if ($base -match '[\\/:*?"<>|]') {
-        throw "Format '$Format' daje nazwe z niedozwolonym znakiem: $base"
+        throw (T 'err.formatBadChar' $Format $base)
     }
 
     if ($resolved.TimeSource -like 'GPS-zone*') { $countGps = $countGps + 1 }
@@ -700,7 +723,7 @@ foreach ($key in $groupKeys) {
             SortKey  = $sortKey
         })
 }
-if ($showProgress) { Write-Progress -Activity 'Czytam EXIF' -Completed }
+if ($showProgress) { Write-Progress -Activity (T 'prog.readingExif') -Completed }
 
 # =========================================================== numer porzadkowy
 
@@ -714,8 +737,8 @@ if ($Sequence) {
         $seq = $seq + 1
         $g.Base = $seq.ToString($inv).PadLeft($width, '0') + '_' + $g.Base
     }
-    Write-Host ("Numeracja porzadkowa wg czasu UTC: {0} pozycji, {1} cyfr." -f $ordered.Count, $width) -ForegroundColor Cyan
-    Write-Host 'Uwaga: dosypanie zdjec do folderu i ponowne uruchomienie przenumeruje wszystko od nowa.' -ForegroundColor DarkYellow
+    Write-Host (T 'seq.applied' $ordered.Count $width) -ForegroundColor Cyan
+    Write-Host (T 'seq.warning') -ForegroundColor DarkYellow
 }
 
 # ===================================================== collision resolution
@@ -816,7 +839,7 @@ foreach ($g in $pending) {
         if (Test-BaseFree $g $base $claimed $ours) { break }
         $suffix = $suffix + 1
         if ($suffix -gt 99999) {
-            throw "Nie moge znalezc wolnej nazwy dla $($g.Base) w $($g.Files[0].DirectoryName)"
+            throw (T 'err.noFreeName' $g.Base $g.Files[0].DirectoryName)
         }
     }
     $suffixHint[$hintKey] = [int]($suffix + 1)
@@ -837,7 +860,7 @@ if ($Only) {
     foreach ($o in $Only) {
         $p = Normalize-InputPath $o
         if ([string]::IsNullOrWhiteSpace($p)) { continue }
-        try { [void]$wanted.Add([System.IO.Path]::GetFullPath($p)) } catch { Write-Warning "Zla sciezka w -Only: $o" }
+        try { [void]$wanted.Add([System.IO.Path]::GetFullPath($p)) } catch { Write-Warning (T 'warn.badOnlyPath' $o) }
     }
     # Pliki o wspolnej nazwie bazowej (IMG_1.jpg + IMG_1.dng) musza dostac te
     # sama nowa nazwe, wiec wskazanie jednego z nich bierze cala grupe.
@@ -848,9 +871,9 @@ if ($Only) {
     $before = $toDo.Count
     $toDo = @($toDo | Where-Object { $wanted.Contains($_.Old) -or $wantedGroups.Contains($_.Group) })
     if ($toDo.Count -eq 0) {
-        Write-Warning 'Zaden z plikow podanych w -Only nie wymaga zmiany nazwy.'
+        Write-Warning (T 'only.nothingToDo')
     } else {
-        Write-Host ("Zawezenie -Only: {0} z {1} plikow do zmiany." -f $toDo.Count, $before) -ForegroundColor Cyan
+        Write-Host (T 'only.narrowed' $toDo.Count $before) -ForegroundColor Cyan
     }
 }
 
@@ -883,29 +906,37 @@ function New-ResultObject([string]$phase, $renameResult) {
     return [pscustomobject]$r
 }
 
-if ($PassThru) { Write-Verbose 'Tryb -PassThru: raport tekstowy pominiety.' }
+if ($PassThru) { Write-Verbose '-PassThru: text report skipped.' }
 
 if (-not $PassThru) {
 
 Write-Host ''
 if ($toDo.Count -gt 0) {
+    # Naglowki kolumn sa tlumaczone, a sa zarazem nazwami wlasciwosci obiektu,
+    # ktory Format-Table dostaje - dlatego buduje sie je tutaj, w warstwie
+    # prezentacji, a nie w danych.
+    $colOld = T 'col.oldName'
+    $colNew = T 'col.newName'
+    $colZone = T 'col.zone'
+    $colPlace = T 'col.place'
+    $colSource = T 'col.source'
     $rows = foreach ($a in $toDo) {
         $z = '-'
         if ($a.Zone) { $z = $a.Zone }
         $row = [ordered]@{
-            'Stara nazwa' = [System.IO.Path]::GetFileName($a.Old)
-            'Nowa nazwa'  = [System.IO.Path]::GetFileName($a.New)
-            'Strefa nazwy' = $z
-            'UTC'         = $a.Offset
+            $colOld  = [System.IO.Path]::GetFileName($a.Old)
+            $colNew  = [System.IO.Path]::GetFileName($a.New)
+            $colZone = $z
+            'UTC'    = $a.Offset
         }
         # Przy -ReferenceZone czas w nazwie nie jest czasem miejsca, wiec warto
         # pokazac, gdzie zdjecie faktycznie powstalo.
         if ($ReferenceZone) {
             $loc = '-'
             if ($a.Location) { $loc = $a.Location }
-            $row['Miejsce'] = $loc
+            $row[$colPlace] = $loc
         }
-        $row['Zrodlo'] = $a.Source
+        $row[$colSource] = $a.Source
         [pscustomobject]$row
     }
     $rows | Format-Table -AutoSize | Out-String -Width 240 | Write-Host
@@ -913,7 +944,7 @@ if ($toDo.Count -gt 0) {
 
 $withNotes = @($actions | Where-Object { $_.Note })
 if ($withNotes.Count -gt 0) {
-    Write-Host 'Uwagi:' -ForegroundColor DarkYellow
+    Write-Host (T 'rep.notes') -ForegroundColor DarkYellow
     foreach ($a in $withNotes) {
         Write-Host ("  {0}: {1}" -f ([System.IO.Path]::GetFileName($a.Old)), $a.Note) -ForegroundColor DarkYellow
     }
@@ -921,25 +952,31 @@ if ($withNotes.Count -gt 0) {
 }
 
 if ($problems.Count -gt 0) {
-    Write-Host 'Pominiete:' -ForegroundColor Yellow
-    $problems | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
-    if (@($problems | Where-Object { $_.Powod -like '*%u*' }).Count -gt 0) {
-        Write-Host 'Powyzsze pliki nie maja ani wspolrzednych GPS, ani tagu OffsetTimeOriginal, wiec nie' -ForegroundColor Yellow
-        Write-Host 'wiadomo, w ktorej chwili UTC powstaly - a domyslny format zaczyna sie od czasu UTC.' -ForegroundColor Yellow
-        Write-Host 'Zeby je nazwac samym czasem z EXIF-u, uzyj formatu bez znacznika %u:' -ForegroundColor Yellow
-        Write-Host "    -Format 'yyyyMMdd_HHmmss'" -ForegroundColor Yellow
+    Write-Host (T 'rep.skipped') -ForegroundColor Yellow
+    $colFile = T 'col.file'
+    $colFolder = T 'col.folder'
+    $colReason = T 'col.reason'
+    $problems |
+        Select-Object @{ Name = $colFile; Expression = { $_.File } },
+                      @{ Name = $colFolder; Expression = { $_.Folder } },
+                      @{ Name = $colReason; Expression = { $_.Reason } } |
+        Format-Table -AutoSize | Out-String -Width 220 | Write-Host
+    if (@($problems | Where-Object { $_.Reason -like '*%u*' }).Count -gt 0) {
+        foreach ($line in (T 'rep.needsUtcHelp').Split("`n")) {
+            Write-Host $line -ForegroundColor Yellow
+        }
     }
 }
 
-Write-Host ("Do zmiany: {0}   Nazwa poprawna od razu: {1}   Pominiete: {2}" -f $toDo.Count, $already.Count, $problems.Count)
-Write-Host ("Strefa z GPS: {0}   Offset z EXIF: {1}   Czas lokalny bez korekty: {2}" -f $countGps, $countExif, $countLocal)
+Write-Host (T 'rep.counts' $toDo.Count $already.Count $problems.Count)
+Write-Host (T 'rep.sources' $countGps $countExif $countLocal)
 
 }   # koniec bloku raportu tekstowego
 
 if (-not $Commit) {
     if ($PassThru) { return (New-ResultObject 'Preview' $null) }
     Write-Host ''
-    Write-Host 'To byl tylko podglad. Dodaj -Commit, zeby wykonac zmiane nazw.' -ForegroundColor Cyan
+    Write-Host (T 'rep.previewOnly') -ForegroundColor Cyan
     return
 }
 
@@ -948,7 +985,7 @@ if (-not $Commit) {
 if ($toDo.Count -eq 0) {
     if ($PassThru) { return (New-ResultObject 'Commit' $null) }
     Write-Host ''
-    Write-Host 'Nic do zrobienia.'
+    Write-Host (T 'rep.nothingToDo')
     return
 }
 
@@ -962,7 +999,7 @@ if (-not $LogPath) {
         $LogPath = Join-Path $logDir $logName
     } catch {
         # folder narzedzia tylko do czytania - log ratujemy obok skryptu
-        Write-Warning ("Nie moge utworzyc folderu {0}: {1}" -f $logDir, $_.Exception.Message)
+        Write-Warning (T 'warn.noLogDir' $logDir $_.Exception.Message)
         $LogPath = Join-Path $scriptDir $logName
     }
 }
@@ -998,8 +1035,8 @@ if ($PassThru) {
 }
 
 Write-Host ''
-Write-Host ("Zmieniono nazwy: {0}   Bledy: {1}" -f $res.Ok, $res.Err) -ForegroundColor Green
+Write-Host (T 'rep.renamed' $res.Ok $res.Err) -ForegroundColor Green
 if ($writtenLog) {
-    Write-Host ("Log do cofniecia: {0}" -f $writtenLog)
-    Write-Host ("Cofniecie:  .\Rename-Photos.ps1 -Undo `"{0}`"" -f $writtenLog)
+    Write-Host (T 'rep.undoLog' $writtenLog)
+    Write-Host (T 'rep.undoHow' $writtenLog)
 }

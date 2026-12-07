@@ -1,13 +1,13 @@
-# Logi zmiany nazw - dane uzytkownika z bezwzglednymi sciezkami z jego dysku.
-# Nie naleza do kodu i w repozytorium byly by tylko szumem.
+# Rename logs - user data with absolute paths from their disk.
+# They are not code and in the repository they would be nothing but noise.
 logs/
 
-# Kompiluje sie sam z PhotoTime.cs przy pierwszym uruchomieniu.
+# Compiles itself from PhotoTime.cs on the first run.
 PhotoTime.dll
 
-# Pliki tymczasowe kompilacji narzedzi z build/
+# Temporary files from compiling the tools in build/
 build/*.exe
 build/*.pdb
 
-# Paczki wydania trzymamy poza repozytorium (obok folderu projektu).
+# Release packages are kept outside the repository, next to the project folder.
 *.zip

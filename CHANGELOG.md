@@ -1,148 +1,163 @@
-# Historia zmian
+# Change history
 
-Numeracja według [SemVer](https://semver.org/lang/pl/): `GŁÓWNA.MNIEJSZA.POPRAWKA`.
+Numbering follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
-Dla tego narzędzia oznacza to:
+For this tool that means:
 
-- **GŁÓWNA** — zmienia się domyślny format nazwy albo znika parametr. Po takiej zmianie ponowne uruchomienie na już przemianowanym folderze zaproponuje nowe nazwy, więc trzeba świadomie zdecydować.
-- **MNIEJSZA** — nowy parametr, nowy znacznik formatu, nowa funkcja w oknie. Dotychczasowe polecenia dają ten sam wynik co wcześniej.
-- **POPRAWKA** — naprawa błędu albo odświeżenie `tzdata.bin`, bez zmian w interfejsie.
+- **MAJOR** — the default name format changes, or a parameter disappears. After such a change, running the tool again on an already renamed folder will propose new names, so it has to be a deliberate decision.
+- **MINOR** — a new parameter, a new format marker, a new feature in the window. Existing commands give the same result as before.
+- **PATCH** — a bug fix or a refresh of `tzdata.bin`, with no interface changes.
 
-Numer wersji jest w pliku `VERSION` i to jedyne miejsce, w którym trzeba go podnieść. Skrypt i okno czytają go stamtąd.
+The version number lives in the `VERSION` file and that is the only place it has to be raised. The script and the window read it from there.
 
-Sprawdzenie wersji: `.\Rename-Photos.ps1 -Version` albo pasek tytułu okna.
+To check the version: `.\Rename-Photos.ps1 -Version`, or the window title bar.
 
 ---
 
+## 1.4.0 — 2026-12-07
+
+### Added
+
+- **English interface, picked automatically.** Every text the tool shows — console, window and the messages coming out of the C# layer — now exists in English and in Polish. The language follows the Windows display language by itself; `-Language en` or `-Language pl` overrides it, in `Rename-Photos.ps1` and in `PhotoRename-GUI.ps1` alike. The window passes its own language on to the engine, so notes and skip reasons in the table never come back in the other language.
+
+  All the texts live in one new file, `Strings.ps1`, as one table per language. Adding a language means adding one branch to that table and nothing else; a key missing from a translation falls back to English rather than failing. The C# layer keeps English defaults and takes the translations through `[PhotoTime.Msg]::Set`, so there is still one place where the texts are kept, not two programming languages' worth.
+
+- **Documentation in English.** `README.md`, `CHANGELOG.md`, `NOTICE.md`, the note in `LICENSE` and the comments in both `.cmd` launchers.
+
+### Changed
+
+- The objects returned by `-PassThru` carry the skipped-file properties under their English names: `File` and `Reason` instead of `Plik` and `Powod` (`Folder` is unchanged). This matters only to anyone driving the engine from their own script.
+- The columns of the table in the window have fixed internal names and translated headers, so switching the language cannot break a reference to a cell.
+
 ## 1.3.0 — 2026-09-11
 
-### Dodane
+### Added
 
-- **Wybór plików do zmiany nazwy.** Pierwsza kolumna tabeli to pole wyboru, a przycisk **Zaznacz wszystkie** obsługuje cały zbiór jednym kliknięciem (i zamienia się wtedy w **Odznacz wszystkie**). Po wczytaniu folderu nie jest zaznaczone nic: zmiana nazw dotyka dysku, więc wymaga wskazania, czego ma dotyczyć. Przycisk **Zmień nazwy** pokazuje w nawiasie liczbę zaznaczonych i jest nieaktywny, dopóki nic nie wybrano. Zaznaczenie większej liczby plików: wiersze myszką (Shift, Ctrl) i spacja.
+- **Picking the files to rename.** The first column of the table is a tick box, and the **Select all** button handles the whole set in one click (turning into **Clear all**). After a folder is loaded nothing is ticked: renaming touches the disk, so it has to be told what it applies to. The **Rename** button shows the number ticked in brackets and stays disabled until something is chosen. To tick a larger number of files: select the rows with the mouse (Shift, Ctrl) and press space.
 
-  Zaznaczenie **nie zmienia wyliczonych nazw**. Silnik dostał parametr `-Only`, który zawęża zmianę nazw dopiero po ustaleniu nazw dla całego zbioru. Gdyby zamiast tego zawęzić wejście (`-Path`), kolizje rozstrzygnęłyby się w mniejszym zbiorze: plik, który w podglądzie dostał `_1`, bo ktoś inny zajął czystą nazwę, po zaznaczeniu w pojedynkę dostałby nazwę bez `_1`. Sprawdzone na zestawie testowym — zaznaczenie samego `IMG_12-kolizja-b.jpg` daje nazwę z `_1`, dokładnie tę z podglądu.
+  Ticking **does not change the computed names**. The engine gained an `-Only` parameter, which narrows the rename only after the names for the whole set have been settled. Narrowing the input (`-Path`) instead would settle collisions within a smaller set: a file that got `_1` in the preview because someone else took the clean name would, if ticked on its own, get the name without `_1`. Checked on the test set — ticking `IMG_12-kolizja-b.jpg` alone gives the name with `_1`, exactly the one from the preview.
 
-  Pliki o wspólnej nazwie bazowej zaznaczają się razem: kliknięcie `IMG_1.jpg` bierze też `IMG_1.dng`, bo obie nazwy muszą pozostać takie same. Grupę wyznacza silnik i podaje ją w wyniku (nowe pole `Group`), więc okno niczego tu nie zgaduje. To samo dobieranie działa w `-Only`, niezależnie od tego, kto go wywołuje.
+  Files sharing a base name are ticked together: clicking `IMG_1.jpg` takes `IMG_1.dng` as well, because both names have to stay the same. The group is worked out by the engine and returned with the result (the new `Group` field), so the window guesses nothing here. The same pairing happens inside `-Only`, no matter who calls it.
 
-- **Przeciągnięcie plików wczytuje tylko te pliki.** Dotąd upuszczenie pojedynczego zdjęcia otwierało cały jego folder. Teraz na listę trafia dokładnie to, co wskazano — zaznaczenie trzech zdjęć nie ma powodu otwierać tabeli na tysiąc wierszy. Pole „Folder" pokazuje wtedy podsumowanie, a ręczne wpisanie ścieżki wraca do zwykłego trybu.
+- **Dropping files loads only those files.** Until now, dropping a single photo opened its whole folder. Now exactly what was pointed at lands on the list — selecting three photos is no reason to open a table of a thousand rows. The "Folder" field then shows a summary, and typing a path by hand goes back to the ordinary mode.
 
-  Działa tak samo po przeciągnięciu zaznaczenia na `PhotoRename-GUI.cmd`. Ścieżki idą tam pozycyjnie, bez `-Path`: przy nazwanym parametrze PowerShell związałby tylko pierwszą z nich, a resztę odrzucił jako nadmiarową.
+  It works the same way when a selection is dropped onto `PhotoRename-GUI.cmd`. Paths go there positionally, without `-Path`: with a named parameter PowerShell would bind only the first one and reject the rest as surplus.
 
 ## 1.2.0 — 2026-09-11
 
-### Dodane
+### Added
 
-- **Nazwa urządzenia w nazwach filmów.** Dotąd znacznik `%m` w plikach mp4 był pusty i znikał razem z separatorem, bo mp4 nie ma EXIF-u. Model leży tam w atomach kontenera i narzędzie czyta go teraz z czterech miejsc: `moov/udta/©mod` (standard QuickTime), `moov/udta/smta/mdln` (Samsung), oraz list `keys`/`ilst` w `moov/udta/meta` i `moov/meta` — stamtąd biorą się klucze `com.android.model` (Android, w tym Pixel) i `com.apple.quicktime.model` (iOS). Brane są wszystkie klucze kończące się na `.model`, a producent z `.make`/`.manufacturer`, więc działa to też dla marek, których nie miałem do przetestowania.
+- **The device name in video file names.** Until now the `%m` marker was empty in mp4 files and disappeared together with its separator, because mp4 has no EXIF. The model lives there in the container atoms, and the tool now reads it from four places: `moov/udta/©mod` (the QuickTime standard), `moov/udta/smta/mdln` (Samsung), and the `keys`/`ilst` lists in `moov/udta/meta` and `moov/meta` — which is where `com.android.model` (Android, Pixel included) and `com.apple.quicktime.model` (iOS) come from. Every key ending in `.model` is taken, and the maker from `.make`/`.manufacturer`, so it works for brands I had none of to test with.
 
-  Sprawdzone na dwóch prawdziwych filmach: Pixel 10 Pro → `Pixel_10_Pro`, Galaxy A54 5G → `SM-A546B`. Oba człony są **identyczne jak w nazwach zdjęć z tych telefonów**, o co w tym chodziło.
+  Checked on two real videos: Pixel 10 Pro → `Pixel_10_Pro`, Galaxy A54 5G → `SM-A546B`. Both parts are **identical to the ones in the photo names from those phones**, which was the whole point.
 
-  Pole `auth` w plikach Samsunga zawiera ładniejsze `Galaxy A54 5G`, ale jest to pole autora i w innych plikach może zawierać cokolwiek — dlatego nie jest używane.
+  The `auth` field in Samsung files holds a prettier `Galaxy A54 5G`, but it is an author field and in other files may hold anything — so it is not used.
 
-> **Uwaga przy aktualizacji.** Filmy przemianowane starszą wersją dostaną teraz nowe nazwy z dodanym członem modelu, więc ponowne uruchomienie na takim folderze pokaże je jako do zmiany. Zdjęć to nie dotyczy. Stare nazwy odtworzysz przez `-Undo` z pliku dziennika sprzed aktualizacji.
+> **A note when updating.** Videos renamed by an older version will now get new names with the model part added, so running again on such a folder will show them as to rename. Photos are unaffected. Old names can be restored with `-Undo` from a log file written before the update.
 
-### Poprawione
+### Fixed
 
-- W wydruku `-Inspect` linia „aparat" nie zaczyna się już spacją, gdy plik podaje model bez producenta.
+- In the `-Inspect` printout the "camera" line no longer starts with a space when the file gives a model without a maker.
 
 ## 1.1.3 — 2026-09-08
 
-### Przyspieszone
+### Made faster
 
-Trzy zmiany w warstwie PowerShella, wybrane na podstawie profilowania. Zmierzone naprzemiennym A/B na 915 zdjęciach: **mediana 2222 ms → 1562 ms**, czyli 29,7%.
+Three changes in the PowerShell layer, chosen on the strength of profiling. Measured by alternating A/B on 915 photos: **median 2222 ms → 1562 ms**, that is 29.7%.
 
-- **Jedno wylistowanie katalogu zamiast `Test-Path` na każdą kandydującą nazwę.** 185 ms → 11 ms na 915 plikach. Kolizje rozstrzygamy przed jakąkolwiek zmianą nazw, więc zbiór nie ma jak się zdezaktualizować.
-- **`New-Object` zamienione na `::new()`** wszędzie. 109 ms → 7 ms na 915 alokacjach, czyli 15×.
-- **`Join-Path` i `Split-Path` zamienione na statyczne `[System.IO.Path]`** w ścieżkach wywoływanych na plik. Każdy cmdlet to pełne wywołanie potoku; metoda statyczna jest ok. 6× tańsza.
+- **One directory listing instead of a `Test-Path` per candidate name.** 185 ms → 11 ms on 915 files. Collisions are settled before any renaming happens, so the set has no way of going stale.
+- **`New-Object` replaced with `::new()`** everywhere. 109 ms → 7 ms over 915 allocations, that is 15×.
+- **`Join-Path` and `Split-Path` replaced with the static `[System.IO.Path]`** on the per-file paths. Every cmdlet is a full pipeline invocation; the static method is about 6× cheaper.
 
-Razem od 1.1.1: **6771 ms → 1562 ms**, czyli 4,3×.
+Together, since 1.1.1: **6771 ms → 1562 ms**, that is 4.3×.
 
-### Rozważone i odrzucone
+### Considered and rejected
 
-- **Pamięć wyników wyszukiwania strefy po zaokrąglonych współrzędnych.** Zmierzyłem: 903 zdjęcia z GPS-em mieszczą się w 207 komórkach po 0,001° (redukcja 4,4×) albo 64 komórkach po 0,01° (14×). Ale krawędź granicy strefy może przebiegać wnętrzem komórki, więc cache dodałby do ~111 m (albo ~1,1 km) niepewności przy granicach — czyli podwoiłby błąd, który już wynika z przycięcia granic do siatki. Za oszczędność ok. 150 ms (4% czasu) to zły interes w narzędziu, którego atutem jest poprawność. Cache na dosłownych współrzędnych daje redukcję tylko 1,3× (695 unikalnych na 903), więc nie ma sensu.
+- **Caching zone lookups by rounded coordinates.** I measured it: 903 photos with GPS fit into 207 cells of 0.001° (a 4.4× reduction) or 64 cells of 0.01° (14×). But a zone boundary edge can run through the inside of a cell, so the cache would add up to ~111 m (or ~1.1 km) of uncertainty near boundaries — doubling the error that already comes from snapping the boundaries to a grid. For a saving of about 150 ms (4% of the time) that is a bad bargain in a tool whose selling point is being right. A cache on literal coordinates gives a reduction of only 1.3× (695 unique out of 903), so there is no point.
 
 ## 1.1.2 — 2026-09-08
 
-### Naprawione
+### Fixed
 
-- **Pasek postępu zjadał 62% czasu działania.** `Write-Progress` był wywoływany w każdej iteracji, a jedno wywołanie odrysowuje pasek w konsoli i kosztuje ok. 4,5 ms. Przy 915 zdjęciach dawało to **4,2 s z 6,8 s** — więcej niż samo czytanie EXIF-u, które zajmuje ok. 0,55 s. Teraz pasek odświeża się najwyżej 40 razy na przebieg.
+- **The progress bar was eating 62% of the running time.** `Write-Progress` was called on every iteration, and a single call redraws the bar in the console at a cost of about 4.5 ms. On 915 photos that came to **4.2 s out of 6.8 s** — more than reading the EXIF itself, which takes about 0.55 s. The bar now refreshes at most 40 times per run.
 
-  Zmierzone na 915 zdjęciach: **6771 ms → 2446 ms**, czyli 2,8×. Wynik identyczny (915 do zmiany, 0 pominiętych). Okno dostaje 42 rekordy postępu zamiast 916 i pasek nadal idzie płynnie.
+  Measured on 915 photos: **6771 ms → 2446 ms**, that is 2.8×. Identical result (915 to rename, 0 skipped). The window gets 42 progress records instead of 916 and the bar still moves smoothly.
 
 ## 1.1.1 — 2026-09-08
 
-Dwie poprawki znalezione przy weryfikacji obsługi czasu letniego. Obie dotyczyły warstwy PowerShella — silnik przeliczania czasu w `PhotoTime.cs` był poprawny.
+Two fixes found while verifying the daylight saving handling. Both were in the PowerShell layer — the time conversion engine in `PhotoTime.cs` was correct.
 
-### Naprawione
+### Fixed
 
-- **Znacznik `%z` wypisywał błędną godzinę dla stref niepełnogodzinnych.** PowerShell przy rzutowaniu `[int]` **zaokrągla**, nie obcina, więc `[int](20700 / 3600)` dawało `6` zamiast `5` i Katmandu `+05:45` trafiało do nazwy jako `+0645`. Dotyczyło każdej strefy o niepełnej godzinie: Indie `+05:30`, Nepal `+05:45`, Iran `+03:30`, Nowa Fundlandia `-03:30`, Lord Howe `+10:30`, Chatham `+12:45`. Poprawka: `[Math]::Floor`.
+- **The `%z` marker printed the wrong hour for zones that are not whole hours.** PowerShell **rounds** when casting to `[int]`, it does not truncate, so `[int](20700 / 3600)` gave `6` instead of `5` and Kathmandu `+05:45` went into the name as `+0645`. It affected every zone off the hour: India `+05:30`, Nepal `+05:45`, Iran `+03:30`, Newfoundland `-03:30`, Lord Howe `+10:30`, Chatham `+12:45`. The fix: `[Math]::Floor`.
 
-  Nie dotyczyło domyślnego formatu (nie ma w nim `%z`), kolumny „UTC" w raporcie (liczonej w C# dzieleniem całkowitym) ani samego przeliczania czasu.
+  It did not affect the default format (which has no `%z`), the "UTC" column in the report (computed in C# with integer division), or the time conversion itself.
 
-- **Przy cofnięciu zegara kolejność sufiksów kolizyjnych mogła się odwrócić.** Godzina 02:00–02:59 występuje wtedy dwa razy i oba wystąpienia mają identyczny czas lokalny. Rozstrzygnięcie kolizji szło po czasie lokalnym, a dalej po nazwie pliku — czyli losowo. Późniejsze zdjęcie mogło dostać czystą nazwę, a wcześniejsze sufiks `_1`. Poprawka: sortowanie po momencie w UTC z dokładnością do milisekundy.
+- **When the clocks go back, the order of collision suffixes could reverse.** The hour 02:00–02:59 then occurs twice and both occurrences have identical local times. Collisions were settled by local time and then by file name — that is, at random. The later photo could get the clean name and the earlier one the `_1` suffix. The fix: sorting by the UTC instant to the millisecond.
 
-  Dotyczyło tylko formatów bez `%u`; w domyślnym człon UTC i tak wymusza prawidłową kolejność.
+  It affected only formats without `%u`; in the default one the UTC part forces the right order anyway.
 
-### Dodane do zestawu testowego
+### Added to the test set
 
-- para zdjęć z godziny występującej dwa razy (`IMG_21`, `IMG_22`) — przypadek, który wykrył drugi błąd
-- zdjęcie ze strefy niepełnogodzinnej `Asia/Kolkata +05:30` (`IMG_23`) do sprawdzania `%z`
+- a pair of photos from an hour that occurs twice (`IMG_21`, `IMG_22`) — the case that caught the second bug
+- a photo from the off-the-hour zone `Asia/Kolkata +05:30` (`IMG_23`) for checking `%z`
 
-### Zweryfikowane
+### Verified
 
-19 sprawdzeń obsługi czasu letniego względem reguł znanych z góry, wszystkie zgodne: moment przejścia co do sekundy w obie strony (UE), półkula południowa (Sydney), 30-minutowy czas letni (Lord Howe), strefa która zniosła DST (Iran, przed i po 2022), strefy bez DST i niepełnogodzinne.
+19 checks of daylight saving handling against rules known in advance, all of them matching: the moment of the switch to the second in both directions (EU), the southern hemisphere (Sydney), 30-minute summer time (Lord Howe), a zone that abolished DST (Iran, before and after 2022), zones without DST and zones off the hour.
 
 ## 1.1.0 — 2026-09-08
 
-### Dodane
+### Added
 
-- **Tabela wypełnia się od razu po wskazaniu folderu.** Wcześniej trzeba było jeszcze kliknąć „Podgląd", a okno pokazywało w tym czasie pustą albo poprzednią zawartość. Działa dla wszystkich trzech dróg wskazania folderu: przyciskiem, przeciągnięciem na okno i parametrem startowym (przeciągnięcie folderu na `PhotoRename-GUI.cmd`).
-- **Przerwanie trwającego podglądu.** Przycisk „Podgląd" zmienia się w „Przerwij" na czas skanowania. Skoro skanowanie startuje teraz samo, musi być jak je zatrzymać — inaczej upuszczenie folderu z 50 tysiącami zdjęć wiązałoby ręce na kilka minut.
+- **The table fills itself as soon as a folder is pointed at.** Before, "Preview" still had to be clicked, and the window showed empty or stale contents meanwhile. It works for all three ways of pointing at a folder: the button, dropping onto the window, and the start-up parameter (dropping a folder onto `PhotoRename-GUI.cmd`).
+- **Stopping a running preview.** The "Preview" button turns into "Stop" while scanning. Since the scan now starts by itself, there has to be a way to stop it — otherwise dropping a folder with 50 thousand photos would tie your hands for several minutes.
 
-### Uwagi projektowe
+### Design notes
 
-- Przerwać można **tylko podgląd**, bo on jedynie czyta pliki. Zmiana nazw i cofanie nie dają się przerwać celowo: log do cofnięcia zapisuje się po zakończeniu pętli, więc przerwanie w połowie zostawiłoby przemianowane pliki bez ścieżki powrotu. W trakcie tych operacji przycisk jest wyszarzony i wraca do napisu „Podgląd".
-- Automatyczne uruchomienie nie pokazuje okienek z błędami — nieistniejąca ścieżka trafia w pasek stanu. Modalne okno przy czynności, o którą użytkownik nie prosił wprost, byłoby nachalne.
+- Only **the preview** can be stopped, because it merely reads files. Renaming and undoing cannot be interrupted on purpose: the undo log is written once the loop finishes, so breaking it halfway would leave renamed files with no way back. During those operations the button is greyed out and reads "Preview" again.
+- The automatic run shows no error dialogs — a path that does not exist goes into the status bar. A modal window during an action the user did not explicitly ask for would be intrusive.
 
 ## 1.0.0 — 2026-09-07
 
-Pierwsza wydana wersja. Narzędzie działa w praktyce: przetestowane na 380 zdjęciach z wycieczki Grecja–Albania oraz na 21 wygenerowanych plikach pokrywających przypadki brzegowe.
+The first released version. The tool works in practice: tested on 380 photos from a Greece–Albania trip and on 21 generated files covering the edge cases.
 
-### Jak ustala czas
+### How it establishes the time
 
-- Moment wykonania w UTC z `DateTimeOriginal` minus przesunięcie zegara aparatu (`OffsetTimeOriginal`, a gdy brak — z różnicy względem czasu GPS, zaokrąglonej do 15 minut).
-- Strefa czasowa IANA wyznaczana ze współrzędnych GPS przez sprawdzenie, w którym wielokącie granic stref leży punkt.
-- Przeliczenie UTC na czas lokalny tej strefy z uwzględnieniem czasu letniego obowiązującego w danym dniu.
-- Czas GPS nigdy nie jest brany jako moment zdjęcia — to czas ostatniego namiaru satelitarnego, na badanych danych starszy średnio o 26 s, maksymalnie o 404 s.
+- The moment in UTC from `DateTimeOriginal` minus the camera clock offset (`OffsetTimeOriginal`, or, when missing, from the difference against GPS time, rounded to 15 minutes).
+- The IANA time zone worked out from the GPS coordinates by checking which zone boundary polygon the point falls in.
+- UTC converted into the local time of that zone, taking into account the daylight saving in force on that day.
+- GPS time is never taken as the moment of the photo — it is the time of the last satellite fix, older by 26 s on average in the data examined, and by up to 404 s.
 
-### Obsługiwane pliki
+### Supported files
 
-JPG, HEIC/HEIF, DNG, TIF oraz — po `-IncludeVideo` — MP4/MOV/3GP (czas z atomu `mvhd`, współrzędne z `©xyz`).
+JPG, HEIC/HEIF, DNG, TIF and — with `-IncludeVideo` — MP4/MOV/3GP (time from the `mvhd` atom, coordinates from `©xyz`).
 
-### Format nazwy
+### Name format
 
-- Domyślnie `%u-yyyyMMdd_HHmmss-%m`, np. `20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg`
-- Znaczniki: `%u` (UTC z milisekundami), `%m` (model aparatu), `%z` (przesunięcie), `%Z` (nazwa strefy)
-- Parametry `-Prefix` i `-Suffix` wstawiane dosłownie, poza formatem daty
-- `-ReferenceZone` wyraża wszystkie czasy w jednej strefie; `-Sequence` dodaje numer porządkowy według UTC
+- `%u-yyyyMMdd_HHmmss-%m` by default, e.g. `20260819_040725644Z-20260819_070725-Pixel_10_Pro.jpg`
+- Markers: `%u` (UTC with milliseconds), `%m` (camera model), `%z` (offset), `%Z` (zone name)
+- The `-Prefix` and `-Suffix` parameters are inserted literally, outside the date format
+- `-ReferenceZone` expresses every time in one zone; `-Sequence` adds a sequence number by UTC
 
-### Bezpieczeństwo
+### Safety
 
-- Bez `-Commit` nic się nie dzieje — sam podgląd
-- Nigdy nie nadpisuje: kolizje dostają sufiks `_1`, `_2`
-- Rozpoznaje zamiany i łańcuchy nazw, rozplatając je przez nazwę tymczasową
-- Każda wykonana zmiana zapisuje log do `logs\`, którym można ją cofnąć
-- Zmienia wyłącznie nazwy — nie dotyka zawartości plików ani EXIF-u
+- Nothing happens without `-Commit` — a preview only
+- It never overwrites: collisions get a `_1`, `_2` suffix
+- It recognises swaps and chains of names, untangling them through a temporary name
+- Every rename carried out writes a log to `logs\` that can undo it
+- It changes names only — it does not touch file contents or EXIF
 
-### Okno
+### The window
 
-`PhotoRename-GUI.cmd` — tabela ze wszystkimi plikami i kolumną stanu (`do zmiany` / `bez zmian` / `pominiety`), filtr widoku, dwuklik otwiera zdjęcie w domyślnej przeglądarce, pasek postępu, skanowanie w tle. Okno nie zawiera logiki nazewnictwa — uruchamia silnik z `-PassThru`.
+`PhotoRename-GUI.cmd` — a table of every file with a state column (`to rename` / `unchanged` / `skipped`), a view filter, double-click opens the photo in the default viewer, a progress bar, scanning in the background. The window holds no naming logic — it runs the engine with `-PassThru`.
 
-### Dane stref czasowych
+### Time zone data
 
-- Granice: timezone-boundary-builder, wariant `with-oceans-1970`, 304 strefy, 992 wielokąty, siatka 0,001° (~111 m)
-- Reguły czasu letniego: IANA **tzdata 2026c**, 116 928 przejść
-- Razem 2,8 MB po kompresji; odświeżenie przez `build\Update-TzData.ps1`
+- Boundaries: timezone-boundary-builder, the `with-oceans-1970` variant, 304 zones, 992 polygons, a 0.001° grid (~111 m)
+- Daylight saving rules: IANA **tzdata 2026c**, 116,928 transitions
+- 2.8 MB in all after compression; refreshed with `build\Update-TzData.ps1`
 
-### Wymagania
+### Requirements
 
-Windows z .NET Framework 4 (jest w systemie od Windows 8). Żadnych instalacji.
+Windows with .NET Framework 4 (present in the system since Windows 8). No installations.

@@ -1,16 +1,16 @@
-# tzdata.bin to spakowany gzipem plik binarny. Git zwykle rozpoznaje to sam po
-# bajtach zerowych, ale zgadywanie tutaj kosztowalo by za duzo: konwersja koncow
-# linii w tym pliku uszkodzila by baze stref czasowych, a narzedzie zaczelo by
-# cicho podawac zle godziny. Dlatego deklarujemy to wprost.
+# tzdata.bin is a gzip-packed binary file. Git usually works that out by itself
+# from the zero bytes, but guessing here would cost too much: converting line
+# endings in that file would corrupt the time zone database, and the tool would
+# quietly start reporting wrong times. So we declare it outright.
 *.bin binary
 *.zip binary
 
-# Narzedzie jest wylacznie dla Windows - CRLF w skryptach i zrodlach.
+# The tool is for Windows only - CRLF in the scripts and sources.
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
 *.cs  text eol=crlf
 
-# Dokumentacja i dane tekstowe: normalizacja przy zapisie, CRLF na dysku.
+# Documentation and text data: normalized on commit, CRLF on disk.
 *.md      text
 .gitignore text
 VERSION   text
