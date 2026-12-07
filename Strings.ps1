@@ -123,9 +123,10 @@ UTC time. To name them by the EXIF clock alone, use a format without the %u mark
         'gui.video'          = 'Videos'
         'gui.format'         = 'Format:'
         'gui.zoneLabel'      = 'Zone in name:'
+        'gui.language'       = 'Language:'
         'gui.prefix'         = 'Prefix:'
         'gui.suffix'         = 'Suffix:'
-        'gui.hint'           = 'Drag a folder or single files onto the window. Double-click opens a file. Preview changes nothing.'
+        'gui.hint'           = 'Drag a folder or single files onto the window. Double-click opens a file.'
         'gui.preview'        = 'Preview'
         'gui.stop'           = 'Stop'
         'gui.commit'         = 'Rename'
@@ -177,6 +178,7 @@ UTC time. To name them by the EXIF clock alone, use a format without the %u mark
         'gui.status.noResult' = 'The script returned no result - check the path and the format.'
         'gui.status.undoDone' = 'Undo finished. Click Preview to see the current state of the folder.'
         'gui.status.zonesFailed' = 'Could not load the zone list: {0}'
+        'gui.status.cfgFailed' = 'The language has changed, but it could not be saved to PhotoRename.config.json - is the folder read-only?'
         'gui.status.summary' = 'To rename: {0}   Already correct: {1}   Skipped: {2}   |   zone from GPS: {3}, offset from EXIF: {4}, as recorded: {5}   |   tzdata {6}'
 
         'gui.ask.commit'     = "Rename {0} files?`r`n`r`nA log will be written so you can undo it."
@@ -300,9 +302,10 @@ Zeby je nazwac samym czasem z EXIF-u, uzyj formatu bez znacznika %u:
         'gui.video'          = 'Filmy'
         'gui.format'         = 'Format:'
         'gui.zoneLabel'      = 'Strefa nazwy:'
+        'gui.language'       = 'Jezyk:'
         'gui.prefix'         = 'Prefiks:'
         'gui.suffix'         = 'Sufiks:'
-        'gui.hint'           = 'Przeciagnij na okno folder albo pojedyncze pliki. Dwuklik otwiera plik. Podglad nic nie zmienia.'
+        'gui.hint'           = 'Przeciagnij na okno folder albo pojedyncze pliki. Dwuklik otwiera plik.'
         'gui.preview'        = 'Podglad'
         'gui.stop'           = 'Przerwij'
         'gui.commit'         = 'Zmien nazwy'
@@ -354,6 +357,7 @@ Zeby je nazwac samym czasem z EXIF-u, uzyj formatu bez znacznika %u:
         'gui.status.noResult' = 'Skrypt nie zwrocil wyniku - sprawdz sciezke i format.'
         'gui.status.undoDone' = 'Cofniecie zakonczone. Kliknij Podglad, zeby zobaczyc aktualny stan folderu.'
         'gui.status.zonesFailed' = 'Nie udalo sie wczytac listy stref: {0}'
+        'gui.status.cfgFailed' = 'Jezyk zmieniony, ale nie udalo sie go zapisac w PhotoRename.config.json - czy folder nie jest tylko do odczytu?'
         'gui.status.summary' = 'Do zmiany: {0}   Nazwa poprawna od razu: {1}   Pominiete: {2}   |   strefa z GPS: {3}, offset z EXIF: {4}, bez korekty: {5}   |   tzdata {6}'
 
         'gui.ask.commit'     = "Zmienic nazwy {0} plikow?`r`n`r`nZapisze sie log, ktorym mozna to cofnac."
@@ -370,6 +374,15 @@ Zeby je nazwac samym czasem z EXIF-u, uzyj formatu bez znacznika %u:
         'gui.ttl.openFailed' = 'Blad otwierania'
         'gui.ttl.running'    = 'Operacja w toku'
     }
+}
+
+# Nazwy jezykow w nich samych - "Polski", nie "Polish". Lista wyboru w oknie
+# wyglada tak samo niezaleznie od tego, jaki jezyk jest akurat ustawiony, wiec
+# da sie z niej wyjsc nawet po przypadkowym wybraniu jezyka, ktorego sie nie zna.
+# Dlatego sa tutaj, a nie w tablicach tlumaczen.
+$PhotoRenameLangNames = @{
+    'en' = 'English'
+    'pl' = 'Polski'
 }
 
 $PhotoRenameLang = 'en'

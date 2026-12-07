@@ -18,9 +18,13 @@ To check the version: `.\Rename-Photos.ps1 -Version`, or the window title bar.
 
 ### Added
 
-- **English interface, picked automatically.** Every text the tool shows — console, window and the messages coming out of the C# layer — now exists in English and in Polish. The language follows the Windows display language by itself; `-Language en` or `-Language pl` overrides it, in `Rename-Photos.ps1` and in `PhotoRename-GUI.ps1` alike. The window passes its own language on to the engine, so notes and skip reasons in the table never come back in the other language.
+- **English interface, picked automatically.** Every text the tool shows — console, window and the messages coming out of the C# layer — now exists in English and in Polish. With nothing chosen the language follows the Windows display language; `-Language en` or `-Language pl` overrides it, in `Rename-Photos.ps1` and in `PhotoRename-GUI.ps1` alike. The window passes its own language on to the engine, so notes and skip reasons in the table never come back in the other language.
 
   All the texts live in one new file, `Strings.ps1`, as one table per language. Adding a language means adding one branch to that table and nothing else; a key missing from a translation falls back to English rather than failing. The C# layer keeps English defaults and takes the translations through `[PhotoTime.Msg]::Set`, so there is still one place where the texts are kept, not two programming languages' worth.
+
+- **A language list in the window, and it is remembered.** The list at the top right switches the interface without restarting the window: the controls are relabelled in place, so the settings, the ticks and the preview result stay where they are. The "Source" and "Notes" columns arrive as finished text from the engine, so right after the switch the folder is read again and the whole table ends up in one language.
+
+  The choice goes into `PhotoRename.config.json` next to the scripts — in the tool's own folder, not in the user profile, so copying the folder takes the settings along. The console reads it too, otherwise one program would speak with two voices depending on which way it was started. A `-Language` on the command line beats the saved choice, and the saved choice beats the Windows language. A read-only folder is not an error: the language works until the window is closed and the status bar says it could not be saved. A damaged or unknown setting is ignored rather than trusted.
 
 - **Documentation in English.** `README.md`, `CHANGELOG.md`, `NOTICE.md`, the note in `LICENSE` and the comments in both `.cmd` launchers.
 

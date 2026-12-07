@@ -11,3 +11,7 @@ build/*.pdb
 
 # Release packages are kept outside the repository, next to the project folder.
 *.zip
+
+# Ustawienia uzytkownika - wybrany jezyk. Nalezy do kopii narzedzia,
+# nie do kodu.
+PhotoRename.config.json

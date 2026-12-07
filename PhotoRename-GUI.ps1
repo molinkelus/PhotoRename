@@ -40,7 +40,15 @@ if (-not (Test-Path -LiteralPath $stringsPath)) {
     throw "Missing Strings.ps1 next to this file ($scriptDir)."
 }
 . $stringsPath
-$script:uiLang = Set-PhotoRenameLanguage $Language
+
+# Jezyk wybrany na liscie w oknie zapisuje sie w PhotoRename.config.json obok
+# skryptow i obowiazuje przy nastepnym uruchomieniu - takze w konsoli.
+$configPath = Join-Path $scriptDir 'Config.ps1'
+if (-not (Test-Path -LiteralPath $configPath)) {
+    throw "Missing Config.ps1 next to this file ($scriptDir)."
+}
+. $configPath
+$script:uiLang = Set-PhotoRenameLanguage (Resolve-PhotoRenameLanguage $Language)
 
 $engine = Join-Path $scriptDir 'Rename-Photos.ps1'
 if (-not (Test-Path -LiteralPath $engine)) {
@@ -73,6 +81,8 @@ $script:settingPath = $false   # pole tekstowe zmieniane programowo, nie przez u
 # Pliki zaznaczone w tabeli do zmiany nazwy, po starej sciezce.
 $script:chosen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $script:syncingChecks = $false # blokada rekurencji, gdy sami ustawiamy pola wyboru
+$script:relabeling = $false    # trwa przestawianie napisow na inny jezyk
+$script:tzInfo = $null         # wersja i liczba stref, do odtworzenia paska stanu
 
 # Kolumna "Stan" jest zarazem tekstem dla uzytkownika i wartoscia, po ktorej
 # kod rozpoznaje wiersz. Tlumaczenia bierzemy raz, do zmiennych, zeby jezyk
@@ -82,15 +92,20 @@ $script:stSame = T 'gui.state.same'
 $script:stSkip = T 'gui.state.skip'
 $script:zoneAuto = T 'gui.zoneAuto'
 
-$presets = @(
-    [pscustomobject]@{ Label = (T 'gui.preset.default'); Format = '%u-yyyyMMdd_HHmmss-%m' }
-    [pscustomobject]@{ Label = (T 'gui.preset.utc'); Format = '%u-yyyyMMdd_HHmmss' }
-    [pscustomobject]@{ Label = (T 'gui.preset.offset'); Format = '%u-yyyyMMdd_HHmmss(%z)-%m' }
-    [pscustomobject]@{ Label = (T 'gui.preset.zone'); Format = '%u-yyyyMMdd_HHmmss-%Z' }
-    [pscustomobject]@{ Label = (T 'gui.preset.short'); Format = 'yyyyMMdd_HHmmss-%m' }
-    [pscustomobject]@{ Label = (T 'gui.preset.plain'); Format = 'yyyyMMdd_HHmmss' }
-    [pscustomobject]@{ Label = (T 'gui.preset.custom'); Format = $null }
-)
+# Etykiety gotowych formatow zaleza od jezyka, a same formaty nie - dlatego
+# lista powstaje w funkcji i da sie ja zbudowac od nowa po zmianie jezyka.
+function Get-Presets {
+    return @(
+        [pscustomobject]@{ Label = (T 'gui.preset.default'); Format = '%u-yyyyMMdd_HHmmss-%m' }
+        [pscustomobject]@{ Label = (T 'gui.preset.utc'); Format = '%u-yyyyMMdd_HHmmss' }
+        [pscustomobject]@{ Label = (T 'gui.preset.offset'); Format = '%u-yyyyMMdd_HHmmss(%z)-%m' }
+        [pscustomobject]@{ Label = (T 'gui.preset.zone'); Format = '%u-yyyyMMdd_HHmmss-%Z' }
+        [pscustomobject]@{ Label = (T 'gui.preset.short'); Format = 'yyyyMMdd_HHmmss-%m' }
+        [pscustomobject]@{ Label = (T 'gui.preset.plain'); Format = 'yyyyMMdd_HHmmss' }
+        [pscustomobject]@{ Label = (T 'gui.preset.custom'); Format = $null }
+    )
+}
+$script:presets = Get-Presets
 
 # ==================================================================== okno
 
@@ -124,7 +139,8 @@ $top.Height = 128
 $top.Padding = New-Object System.Windows.Forms.Padding(10)
 $form.Controls.Add($top)
 
-$top.Controls.Add((New-Label (T 'gui.folder') 10 12 60))
+$lblFolder = New-Label (T 'gui.folder') 10 12 60
+$top.Controls.Add($lblFolder)
 
 $txtPath = New-Object System.Windows.Forms.TextBox
 $txtPath.Location = New-Object System.Drawing.Point(75, 12)
@@ -157,25 +173,27 @@ $top.Controls.Add($chkVideo)
 
 # ---- format ----------------------------------------------------------------
 
-$top.Controls.Add((New-Label (T 'gui.format') 10 44 60))
+$lblFormat = New-Label (T 'gui.format') 10 44 60
+$top.Controls.Add($lblFormat)
 
 $cmbPreset = New-Object System.Windows.Forms.ComboBox
 $cmbPreset.Location = New-Object System.Drawing.Point(75, 44)
 $cmbPreset.Size = New-Object System.Drawing.Size(330, 24)
 $cmbPreset.DropDownStyle = 'DropDownList'
-foreach ($p in $presets) { [void]$cmbPreset.Items.Add($p.Label) }
+foreach ($p in $script:presets) { [void]$cmbPreset.Items.Add($p.Label) }
 $cmbPreset.SelectedIndex = 0
 $top.Controls.Add($cmbPreset)
 
 $txtFormat = New-Object System.Windows.Forms.TextBox
 $txtFormat.Location = New-Object System.Drawing.Point(415, 44)
 $txtFormat.Size = New-Object System.Drawing.Size(240, 24)
-$txtFormat.Text = $presets[0].Format
+$txtFormat.Text = $script:presets[0].Format
 $txtFormat.ReadOnly = $true
 $txtFormat.BackColor = [System.Drawing.SystemColors]::Control
 $top.Controls.Add($txtFormat)
 
-$top.Controls.Add((New-Label (T 'gui.zoneLabel') 665 44 85))
+$lblZone = New-Label (T 'gui.zoneLabel') 665 44 85
+$top.Controls.Add($lblZone)
 
 $cmbZone = New-Object System.Windows.Forms.ComboBox
 $cmbZone.Location = New-Object System.Drawing.Point(755, 44)
@@ -188,13 +206,15 @@ $top.Controls.Add($cmbZone)
 
 # ---- prefiks / sufiks ------------------------------------------------------
 
-$top.Controls.Add((New-Label (T 'gui.prefix') 10 76 60))
+$lblPrefix = New-Label (T 'gui.prefix') 10 76 60
+$top.Controls.Add($lblPrefix)
 $txtPrefix = New-Object System.Windows.Forms.TextBox
 $txtPrefix.Location = New-Object System.Drawing.Point(75, 76)
 $txtPrefix.Size = New-Object System.Drawing.Size(150, 24)
 $top.Controls.Add($txtPrefix)
 
-$top.Controls.Add((New-Label (T 'gui.suffix') 240 76 50))
+$lblSuffix = New-Label (T 'gui.suffix') 240 76 50
+$top.Controls.Add($lblSuffix)
 $txtSuffix = New-Object System.Windows.Forms.TextBox
 $txtSuffix.Location = New-Object System.Drawing.Point(292, 76)
 $txtSuffix.Size = New-Object System.Drawing.Size(150, 24)
@@ -203,9 +223,31 @@ $top.Controls.Add($txtSuffix)
 $lblHint = New-Object System.Windows.Forms.Label
 $lblHint.Text = T 'gui.hint'
 $lblHint.Location = New-Object System.Drawing.Point(460, 79)
-$lblHint.Size = New-Object System.Drawing.Size(560, 20)
+$lblHint.Size = New-Object System.Drawing.Size(450, 20)
 $lblHint.ForeColor = [System.Drawing.Color]::DimGray
 $top.Controls.Add($lblHint)
+
+# ---- jezyk -----------------------------------------------------------------
+
+# Lista jezykow powstaje z tablicy tekstow, wiec dolozenie jezyka w Strings.ps1
+# pokazuje go tutaj bez dotykania okna.
+$lblLang = New-Label (T 'gui.language') 913 76 68
+$lblLang.Anchor = 'Top, Right'
+$top.Controls.Add($lblLang)
+
+$cmbLang = New-Object System.Windows.Forms.ComboBox
+$cmbLang.Location = New-Object System.Drawing.Point(985, 76)
+$cmbLang.Size = New-Object System.Drawing.Size(110, 24)
+$cmbLang.DropDownStyle = 'DropDownList'
+$cmbLang.Anchor = 'Top, Right'
+$script:langCodes = @($PhotoRenameTexts.Keys | Sort-Object)
+foreach ($code in $script:langCodes) {
+    $name = $PhotoRenameLangNames[$code]
+    if (-not $name) { $name = $code }
+    [void]$cmbLang.Items.Add($name)
+}
+$cmbLang.SelectedIndex = [Math]::Max(0, [Array]::IndexOf($script:langCodes, $script:uiLang))
+$top.Controls.Add($cmbLang)
 
 # ---- panel dolny -----------------------------------------------------------
 
@@ -288,16 +330,18 @@ $grid.BringToFront()
 # Nazwy kolumn sa stale i angielskie, bo kod siega po nich po nazwie. Dla
 # uzytkownika liczy sie HeaderText, i to jego tlumaczymy - dzieki temu zmiana
 # jezyka nie moze zepsuc zadnego odwolania do komorki.
-$colHeaders = [ordered]@{
-    'Pick'    = T 'gui.col.pick'
-    'State'   = T 'gui.col.state'
-    'OldName' = T 'col.oldName'
-    'NewName' = T 'col.newName'
-    'Zone'    = T 'col.zone'
-    'Utc'     = 'UTC'
-    'Place'   = T 'col.place'
-    'Source'  = T 'col.source'
-    'Notes'   = T 'gui.col.notes'
+function Get-ColHeaders {
+    return [ordered]@{
+        'Pick'    = T 'gui.col.pick'
+        'State'   = T 'gui.col.state'
+        'OldName' = T 'col.oldName'
+        'NewName' = T 'col.newName'
+        'Zone'    = T 'col.zone'
+        'Utc'     = 'UTC'
+        'Place'   = T 'col.place'
+        'Source'  = T 'col.source'
+        'Notes'   = T 'gui.col.notes'
+    }
 }
 
 # ================================================================= funkcje
@@ -395,9 +439,78 @@ function Update-ChoiceState {
     if ($n -gt 0) { $btnCommit.Text = T 'gui.commitN' $n } else { $btnCommit.Text = T 'gui.commit' }
 }
 
+# Pasek stanu w spoczynku: podsumowanie ostatniego podgladu, a gdy go nie ma -
+# zaproszenie z wersja danych stref. Potrzebne po zmianie jezyka, bo pasek
+# trzyma gotowy tekst, ktorego nie da sie przetlumaczyc wstecz.
+function Set-IdleStatus {
+    if ($null -ne $script:lastResult -and $script:lastResult.Phase -eq 'Preview') {
+        $r = $script:lastResult
+        $lblStatus.Text = T 'gui.status.summary' `
+            $r.Actions.Count $r.Unchanged.Count $r.Problems.Count `
+            $r.CountGps $r.CountExif $r.CountLocal $r.TzVersion
+    } elseif ($null -ne $script:tzInfo) {
+        $lblStatus.Text = T 'gui.status.ready' $script:tzInfo.Version $script:tzInfo.Count
+    } else {
+        $lblStatus.Text = T 'gui.status.start'
+    }
+}
+
+# Przestawia wszystkie napisy na aktualny jezyk. Kontrolki powstaja raz, wiec
+# zmiana jezyka to przepisanie ich tekstow, a nie zbudowanie okna od nowa:
+# ustawienia, zaznaczenie i wynik podgladu zostaja na miejscu.
+function Update-UiTexts {
+    $script:relabeling = $true
+    try {
+        $form.Text = T 'gui.title' $toolVersion
+
+        $lblFolder.Text = T 'gui.folder'
+        $lblFormat.Text = T 'gui.format'
+        $lblZone.Text = T 'gui.zoneLabel'
+        $lblPrefix.Text = T 'gui.prefix'
+        $lblSuffix.Text = T 'gui.suffix'
+        $lblLang.Text = T 'gui.language'
+        $lblHint.Text = T 'gui.hint'
+        $btnBrowse.Text = T 'gui.browse'
+        $chkRecurse.Text = T 'gui.recurse'
+        $chkVideo.Text = T 'gui.video'
+        $chkOnlyChanged.Text = T 'gui.onlyChanged'
+        $btnUndo.Text = T 'gui.undo'
+        $btnClose.Text = T 'gui.close'
+        $btnPreview.Text = T 'gui.preview'
+
+        # Gotowe formaty: etykiety sie zmieniaja, wybor i wpisany format nie.
+        $index = $cmbPreset.SelectedIndex
+        $format = $txtFormat.Text
+        $script:presets = Get-Presets
+        $cmbPreset.Items.Clear()
+        foreach ($p in $script:presets) { [void]$cmbPreset.Items.Add($p.Label) }
+        $cmbPreset.SelectedIndex = $index
+        $txtFormat.Text = $format
+
+        # W liscie stref tlumaczy sie tylko pozycja zastepcza; nazwy IANA nie.
+        $wasAuto = ($cmbZone.Text -eq $script:zoneAuto)
+        $script:zoneAuto = T 'gui.zoneAuto'
+        $cmbZone.Items[0] = $script:zoneAuto
+        if ($wasAuto) { $cmbZone.SelectedIndex = 0 }
+
+        $script:stChange = T 'gui.state.change'
+        $script:stSame = T 'gui.state.same'
+        $script:stSkip = T 'gui.state.skip'
+    } finally {
+        $script:relabeling = $false
+    }
+
+    Update-ChoiceState
+    # Tabela trzyma gotowe teksty w komorkach, wiec rysujemy ja od nowa
+    # z zapamietanego wyniku - bez ponownego czytania EXIF-u z dysku.
+    if ($null -ne $script:lastResult) { Show-Result $script:lastResult }
+    Set-IdleStatus
+}
+
 function Set-Busy([bool]$busy, [string]$status) {
     $btnUndo.Enabled = -not $busy
     $btnBrowse.Enabled = -not $busy
+    $cmbLang.Enabled = -not $busy
     if ($busy) { $btnCommit.Enabled = $false; $btnSelectAll.Enabled = $false }
 
     if ($busy) {
@@ -571,7 +684,8 @@ function Show-Result($result) {
     }
 
     $grid.DataSource = $table
-    foreach ($name in $colHeaders.Keys) { $grid.Columns[$name].HeaderText = $colHeaders[$name] }
+    $headers = Get-ColHeaders
+    foreach ($name in $headers.Keys) { $grid.Columns[$name].HeaderText = $headers[$name] }
     $grid.Columns['Folder'].Visible = $false
     $grid.Columns['Group'].Visible = $false
     $grid.Columns['Place'].Visible = [bool]$cmbZone.Text -and $cmbZone.Text -ne $script:zoneAuto
@@ -690,7 +804,10 @@ $timer.Add_Tick({
 # =================================================================== zdarzenia
 
 $cmbPreset.Add_SelectedIndexChanged({
-        $p = $presets[$cmbPreset.SelectedIndex]
+        # Przy zmianie jezyka przebudowujemy te liste, a to takze wyzwala
+        # zdarzenie - wtedy nie wolno ruszac wpisanego formatu.
+        if ($script:relabeling -or $cmbPreset.SelectedIndex -lt 0) { return }
+        $p = $script:presets[$cmbPreset.SelectedIndex]
         if ($null -eq $p.Format) {
             $txtFormat.ReadOnly = $false
             $txtFormat.BackColor = [System.Drawing.Color]::White
@@ -699,6 +816,32 @@ $cmbPreset.Add_SelectedIndexChanged({
             $txtFormat.Text = $p.Format
             $txtFormat.ReadOnly = $true
             $txtFormat.BackColor = [System.Drawing.SystemColors]::Control
+        }
+    })
+
+$cmbLang.Add_SelectedIndexChanged({
+        if ($script:relabeling -or $cmbLang.SelectedIndex -lt 0) { return }
+        $code = $script:langCodes[$cmbLang.SelectedIndex]
+        if ($code -eq $script:uiLang) { return }
+
+        $script:uiLang = Set-PhotoRenameLanguage $code
+        $saved = Set-PhotoRenameSetting 'language' $script:uiLang
+        Update-UiTexts
+
+        if (-not $saved) {
+            # Folder tylko do odczytu albo brak prawa zapisu. Jezyk dziala do
+            # konca sesji, ale uczciwiej powiedziec, ze nie zostanie zapamietany,
+            # niz udawac, ze wszystko sie udalo.
+            $lblStatus.Text = T 'gui.status.cfgFailed'
+            return
+        }
+
+        # Uwagi i zrodla w tabeli przychodza gotowym tekstem z silnika, wiec zeby
+        # cala tabela byla w jednym jezyku, trzeba ja przeliczyc. Tylko wtedy,
+        # gdy jest co przeliczac i nic innego nie trwa.
+        if ($null -eq $script:job -and $null -ne $script:lastResult -and
+            $script:lastResult.Phase -eq 'Preview' -and (Get-InputPaths).Count -gt 0) {
+            Start-Preview $true
         }
     })
 
@@ -858,7 +1001,9 @@ try {
     $dataFile = Join-Path $scriptDir 'tzdata.bin'
     $tz = [PhotoTime.TzDb]::Load($dataFile)
     foreach ($z in ($tz.ZoneNames | Sort-Object)) { [void]$cmbZone.Items.Add($z) }
-    $lblStatus.Text = T 'gui.status.ready' $tz.TzVersion $tz.ZoneNames.Count
+    # Zapamietane, zeby pasek stanu dalo sie odtworzyc po zmianie jezyka.
+    $script:tzInfo = @{ Version = $tz.TzVersion; Count = $tz.ZoneNames.Count }
+    Set-IdleStatus
 } catch {
     $lblStatus.Text = T 'gui.status.zonesFailed' $_.Exception.Message
 }

@@ -109,8 +109,9 @@
     Do not tie files sharing a base name (e.g. .dng + .jpg) into one group.
 
 .PARAMETER Language
-    Language of the messages: auto (default), en or pl. Auto follows the Windows
-    display language and falls back to English.
+    Language of the messages: auto (default), en or pl. Auto takes the language
+    saved by the window in PhotoRename.config.json, and with none saved follows
+    the Windows display language, falling back to English.
 
 .PARAMETER PassThru
     Instead of the text report, return a result object: Actions (planned
@@ -221,6 +222,15 @@ if (-not (Test-Path -LiteralPath $stringsPath)) {
     throw "Missing Strings.ps1 next to the script ($scriptDir)."
 }
 . $stringsPath
+
+# Jezyk zapamietany w oknie obowiazuje takze w konsoli - inaczej jeden program
+# mowilby dwoma glosami zaleznie od tego, ktorym wejsciem sie go uruchomi.
+# Jawne -Language jest ponad zapisem, a zapis ponad jezykiem Windowsa.
+$configPath = [System.IO.Path]::Combine($scriptDir, 'Config.ps1')
+if (Test-Path -LiteralPath $configPath) {
+    . $configPath
+    $Language = Resolve-PhotoRenameLanguage $Language
+}
 $null = Set-PhotoRenameLanguage $Language
 
 # Numer wersji trzymamy w jednym pliku, zeby nie rozjechal sie miedzy skryptem,

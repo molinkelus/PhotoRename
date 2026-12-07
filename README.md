@@ -6,7 +6,7 @@ Runs on Windows with no installation of any kind. Copy the folder and run it.
 
 Version: `.\Rename-Photos.ps1 -Version`, or the window title bar. Change history and numbering rules: [CHANGELOG.md](CHANGELOG.md).
 
-The interface speaks **English and Polish**. It follows the Windows display language by itself; `-Language en` or `-Language pl` overrides that.
+The interface speaks **English and Polish**. There is a language list in the window, and the choice is remembered; without one it follows the Windows display language. `-Language en` or `-Language pl` overrides both.
 
 The code is under the [MIT](LICENSE) license. The file `tzdata.bin` is a data set derived from external sources under different licenses — details in [NOTICE.md](NOTICE.md).
 
@@ -22,7 +22,7 @@ PhotoRename-GUI.cmd
 
 You can also **drag a folder of photos, or a selection of files, onto that file** — or onto the open window.
 
-The window has: a folder picker, subfolders/videos checkboxes, a list of ready-made formats (plus a field for your own), a prefix, a suffix and a reference zone with auto-complete. The middle is a sortable preview table — tick box, state, old name, new name, zone, offset, time source and notes. At the bottom there is a progress bar, the buttons (**Preview**, **Rename** with a confirmation, **Undo from log**, **Select all**) and a view switch.
+The window has: a folder picker, subfolders/videos checkboxes, a list of ready-made formats (plus a field for your own), a prefix, a suffix, a reference zone with auto-complete and a language list. The middle is a sortable preview table — tick box, state, old name, new name, zone, offset, time source and notes. At the bottom there is a progress bar, the buttons (**Preview**, **Rename** with a confirmation, **Undo from log**, **Select all**) and a view switch.
 
 **The table fills itself as soon as you point to a folder** — with the button, by dropping onto the window, or by dropping onto `PhotoRename-GUI.cmd`. Clicking "Preview" is only needed after changing a setting.
 
@@ -73,6 +73,14 @@ The path is resolved against what is actually on disk: during a preview the file
 The scan runs in a separate runspace, so the window does not freeze — with 2000 files the progress bar keeps moving.
 
 The window holds no naming logic. It runs `Rename-Photos.ps1` with the `-PassThru` switch and only displays the returned objects, so there are no two copies of the engine that could drift apart.
+
+### The language list
+
+The list at the top right switches the interface between **English** and **Polski** without restarting the window — the settings, the ticks and the preview result all stay where they are. Because the "Source" and "Notes" columns arrive as finished text from the engine, the folder is read again right after the switch, so the whole table ends up in one language. The scan can be stopped like any other preview.
+
+The choice is written to **`PhotoRename.config.json`** next to the scripts and applies the next time, to the console as well. The file sits in the tool's own folder rather than in your user profile, so copying the folder takes the settings with it. If the folder is read-only the language still works until the window is closed, and the status bar says it could not be saved.
+
+A `-Language` passed on the command line always wins over the saved choice, and the saved choice wins over the Windows display language.
 
 ---
 
@@ -422,6 +430,8 @@ About **8 ms per file** (2000 files ≈ 16 s). The cost is dominated by opening 
 | `PhotoRename-GUI.cmd` | starts the window in STA mode, bypassing the script policy |
 | `Zmien-Nazwy.cmd` | a launcher that bypasses the script execution policy; passes parameters through |
 | `Strings.ps1` | every text the user sees, English and Polish, in one place |
+| `Config.ps1` | reads and writes the settings file; optional, the engine works without it |
+| `PhotoRename.config.json` | the remembered language; created when it is first chosen in the window |
 | `PhotoTime.cs` | the library: reading EXIF, zone geometry, time conversion |
 | `PhotoTime.dll` | the compiled version of the above, created automatically on the first run |
 | `tzdata.bin` | time zone boundaries + daylight saving rules (2.8 MB) |
@@ -486,7 +496,7 @@ On the open sea a zone gets a stand-in name. The point 40°N 30°W (the Atlantic
 | `-Extension <list>` | your own list of extensions, e.g. `-Extension jpg,dng` |
 | `-IncludeVideo` | cover `mp4`, `mov`, `3gp` as well |
 | `-NoGroupSidecars` | do not tie together files sharing a base name |
-| `-Language <lang>` | `auto` (follows Windows), `en`, `pl` |
+| `-Language <lang>` | `auto` (the language saved in the window, otherwise the Windows one), `en`, `pl` |
 | `-LogPath <file>` | where to write the undo log |
 | `-Undo <file>` | undo a rename from a log |
 | `-PassThru` | return a result object instead of a text report (this is what the GUI uses) |
